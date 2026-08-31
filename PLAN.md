@@ -1,0 +1,513 @@
+# Ekonomik Danışman Sistemi — Proje Planı
+
+> **Durum:** Planlama (v1)
+> **Tarih:** 2026-08-31
+> **Hazırlayan:** Claude Code (planlama modeli: Opus)
+
+---
+
+## ⚠️ YASAL UYARI (Disclaimer)
+
+**Bu yazılım yatırım tavsiyesi değildir.** Üretilen tüm çıktılar (analizler, sinyaller,
+"tavsiye" olarak sunulan metinler dahil) yalnızca bilgilendirme ve kişisel araştırma
+amaçlıdır. Sermaye Piyasası Kurulu (SPK) mevzuatı anlamında **yatırım danışmanlığı
+faaliyeti teşkil etmez**. Yatırım danışmanlığı; yetkili kuruluşlar ile müşteri arasında
+imzalanacak sözleşme çerçevesinde, kişilerin risk ve getiri tercihleri dikkate alınarak
+verilir. Burada üretilen genel nitelikli değerlendirmeler yalnızca yazılımı çalıştıran
+kişinin kendi kullanımı içindir; kâr garantisi vermez, geçmiş performans gelecek
+performansın göstergesi değildir. Kullanıcı, tüm yatırım kararlarının ve sonuçlarının
+sorumluluğunun kendisine ait olduğunu kabul eder.
+
+Bu uyarı: (a) uygulama ilk açılışında modal olarak gösterilecek ve onay kutusu ile
+kabul ettirilecek, (b) her rapor/analiz çıktısının başında ve sonunda yer alacak,
+(c) `README.md`, `LICENSE` yanındaki `DISCLAIMER.md` dosyasında tam metin olarak
+bulunacaktır. Uygulama tek kullanıcılık ve localde çalıştığı için üçüncü kişilere
+dağıtım / erişim amaçlanmamıştır (bu da hukuki riski düşürür).
+
+---
+
+## 1. Amaç ve Kapsam
+
+### 1.1 Ne yapacak?
+Türkiye ve dünya gündemini (ekonomik + sosyolojik/jeopolitik haberler) ve piyasa
+verilerini toplayıp, kullanıcının portföyü bağlamında **kişiselleştirilmiş, gerekçeli
+piyasa değerlendirmesi** üreten, localde çalışan bir web uygulaması.
+
+### 1.2 Kapsanan varlık sınıfları
+| Sınıf | Örnek enstrümanlar | Öncelik |
+|---|---|---|
+| BIST / Türk hisseleri | XU100, XU030, tekil hisseler (ör. THYAO, ASELS) | Yüksek |
+| Döviz | USD/TRY, EUR/TRY, DXY, EUR/USD | Yüksek |
+| Kıymetli maden & emtia | Ons altın (XAU), gram altın, Brent petrol, doğalgaz, gümüş | Yüksek |
+| ABD / Global hisse & endeks | S&P 500, Nasdaq 100, Dow, DAX, mega-cap teknoloji (AAPL, MSFT, NVDA...) | Yüksek |
+| Kripto | BTC, ETH + seçili majör altcoinler | Orta |
+| Faiz & tahvil | TCMB politika faizi, Fed funds rate, ECB, TR 2Y/10Y tahvil, US 10Y | Yüksek |
+
+### 1.3 Haber/olay kapsamı
+- **Merkez bankası kararları:** Fed, ECB, TCMB, BoE, BoJ — faiz kararları, tutanaklar, üye konuşmaları
+- **Makro veri:** enflasyon (TÜFE/ÜFE, CPI/PCE), işsizlik, PMI, büyüme, cari denge, bütçe
+- **Büyük şirket hareketleri:** bilanço açıklamaları, büyük M&A, CEO değişimi, hisse geri alımı, temettü, regülasyon/ceza
+- **Jeopolitik & sosyolojik:** savaş/çatışma, seçim, yaptırım, ticaret anlaşmazlıkları, enerji krizi, doğal afet, salgın, büyük sosyal hareketler — piyasaya etkisi olabilecek her şey
+- **Türkiye özel gündem:** ekonomi yönetimi açıklamaları, KKM/kur politikası, vergi düzenlemeleri, jeopolitik konum
+
+---
+
+## 2. Mimari Genel Bakış
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        FRONTEND (tarayıcı)                        │
+│   Dashboard · Portföy · Haber akışı · Analiz raporu · Ayarlar    │
+│              (HTML + Vanilla JS/Alpine.js + Chart.js)             │
+└────────────────────────────┬────────────────────────────────────┘
+                             │ REST / SSE (localhost)
+┌────────────────────────────┴────────────────────────────────────┐
+│                     BACKEND — FastAPI (Python)                    │
+│                                                                  │
+│  ┌────────────┐  ┌──────────────┐  ┌───────────────────────┐   │
+│  │  API Layer │  │  Scheduler   │  │   Analysis Engine     │   │
+│  │  (routes)  │  │ (APScheduler)│  │  (bkz. Bölüm 5)       │   │
+│  └─────┬──────┘  └──────┬───────┘  └──────────┬────────────┘   │
+│        │                │                     │                 │
+│  ┌─────┴────────────────┴─────────────────────┴────────────┐   │
+│  │                  Data Ingestion Layer                     │   │
+│  │  ┌─────────┐ ┌──────────┐ ┌─────────┐ ┌──────────────┐  │   │
+│  │  │ Market  │ │  News    │ │ Macro   │ │  Sentiment/   │  │   │
+│  │  │ data    │ │  (RSS +  │ │ (EVDS,  │ │  Event        │  │   │
+│  │  │(yfinance│ │  API)    │ │  FRED)  │ │  extraction   │  │   │
+│  │  │ etc.)   │ │          │ │         │ │               │  │   │
+│  │  └─────────┘ └──────────┘ └─────────┘ └──────────────┘  │   │
+│  └──────────────────────────┬───────────────────────────────┘   │
+│                             │                                    │
+│  ┌──────────────────────────┴───────────────────────────────┐   │
+│  │        Storage — SQLite (+ SQLModel/SQLAlchemy)           │   │
+│  │  prices · news · events · macro_series · portfolio ·      │   │
+│  │  analyses · settings · api_usage                          │   │
+│  └──────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 2.1 Neden bu mimari?
+- **Tek kullanıcı, local:** ağır altyapı (Docker cluster, Postgres, Redis) gereksiz. SQLite fazlasıyla yeterli.
+- **FastAPI:** async I/O (çok sayıda RSS/API çağrısı paralel), otomatik OpenAPI dokümantasyonu, Pydantic ile veri doğrulama.
+- **Basit frontend:** build adımı yok, bir `python -m app` ile her şey ayağa kalkar. Chart.js grafik için yeterli.
+- **Modülerlik:** Data ingestion / analysis / API katmanları ayrık — bir kaynak bozulursa sistem çalışmaya devam eder (graceful degradation).
+
+---
+
+## 3. Veri Kaynakları — Değerlendirme (Bölüm 3, karar bekliyor)
+
+Kullanıcı tercihi: *"Karar planlama aşamasında verilsin — ücretsiz vs ücretli karşılaştırılsın."*
+
+### 3.1 Piyasa verisi (fiyat, hacim, teknik)
+
+| Kaynak | Kapsam | Maliyet | Limit / Not | Öneri |
+|---|---|---|---|---|
+| **yfinance** (Yahoo Finance, resmi olmayan) | Global hisse, endeks, döviz, emtia, kripto, ABD tahvil getirileri | Ücretsiz | Rate limit belirsiz, ara sıra bozulur; ticari kullanımda gri alan ama kişisel kullanım OK | ✅ Birincil |
+| **Stooq** (stooq.com CSV) | Endeks, döviz, emtia, bazı hisseler; günlük veri | Ücretsiz | yfinance yedeği olarak iyi | ✅ Yedek |
+| **TCMB EVDS** (evds3.tcmb.gov.tr) | USD/TRY, EUR/TRY resmi kurları, altın, faiz, tüm TR makro | Ücretsiz (API key gerekli) | Günlük güncelleme; intraday yok | ✅ TR kur & makro için birincil |
+| **FRED** (St. Louis Fed) | ABD & global makro: Fed funds, CPI, işsizlik, DGS10, VIX | Ücretsiz (API key) | Çok güvenilir, tarihsel derinlik | ✅ Global makro için birincil |
+| **Borsa İstanbul / borsapy, isyatirimhisse** | BIST endeks & hisse, TL bazlı | Ücretsiz (kütüphane) | Topluluk kütüphaneleri; kırılganlık riski | ✅ BIST için birincil, yfinance (`.IS` sonekiyle) yedek |
+| **CoinGecko** | Kripto fiyat, hacim, market cap | Ücretsiz tier (~30 çağrı/dk) | API key opsiyonel | ✅ Kripto için birincil |
+| **Alpha Vantage** | Hisse, forex, kripto, 50+ teknik gösterge, haber+sentiment | Ücretsiz: 25 çağrı/gün (çok kısıtlı); Premium $50+/ay | Ücretsiz tier yetersiz | ⚠️ Sadece opsiyonel/ileri |
+| **Finnhub** | Hisse, şirket haberleri, kazanç takvimi | Ücretsiz: 60 çağrı/dk | İyi ücretsiz tier | ✅ Şirket haberleri & kazanç takvimi için değerli |
+| **Twelve Data** | Global piyasa, intraday | Ücretsiz: 800 çağrı/gün, 8/dk | BIST dahil | 🔄 Alternatif |
+
+### 3.2 Haber verisi
+
+| Kaynak | Kapsam | Maliyet | Not | Öneri |
+|---|---|---|---|---|
+| **RSS feed'ler** (bkz. Ek A) | Reuters, AP, BBC, Bloomberg, CNBC, FT (başlık), AA, Bloomberg HT, Dünya, Ekonomim, Investing.com TR/EN | Ücretsiz | Tam metin genelde yok, başlık+özet var | ✅ Birincil, geniş ağ |
+| **Finnhub company news** | Ticker bazlı şirket haberleri | Ücretsiz tier | Portföydeki hisseler için hedefli | ✅ Tamamlayıcı |
+| **GDELT Project** | Global olay/haber veritabanı, jeopolitik olaylar, ton analizi | Ücretsiz | Çok güçlü ama karmaşık; jeopolitik "nabız" için | 🔄 Faz 2 |
+| **NewsAPI.org** | 150k+ kaynak, arama | Ücretsiz: sadece geliştirme, 24 saat gecikmeli, 100/gün | Ücretsiz tier prod'a uygun değil | ⚠️ Opsiyonel |
+| **Marketaux** | Finans haberleri + entity/sentiment | Ücretsiz: 100 çağrı/gün | Küçük ama sentiment hazır | 🔄 Alternatif |
+| **NewsData.io** | Haber API, TR dahil | Ücretsiz: 200 kredi/gün | TR kapsamı iyi | 🔄 Alternatif |
+
+### 3.3 KARAR / ÖNERİ
+
+**Faz 1 için tamamen ücretsiz yığın yeterlidir ve önerilir:**
+- Piyasa: `yfinance` + `Stooq` (yedek) + `TCMB EVDS` + `FRED` + `CoinGecko` + `Finnhub` (ücretsiz)
+- Haber: geniş **RSS ağı** + `Finnhub` şirket haberleri
+- Toplam maliyet: **0 TL** (sadece ücretsiz API key kayıtları: EVDS, FRED, Finnhub, opsiyonel CoinGecko)
+
+**Ücretli'ye ne zaman geçilir?**
+- RSS'in başlık-only sınırı analiz kalitesini bozarsa → NewsAPI/Marketaux ($0–50/ay)
+- Intraday BIST verisi / daha fazla teknik gösterge gerekirse → Twelve Data / Alpha Vantage premium
+- Bu bir **Faz 3 kararı**; mimari her iki durumu da destekleyecek şekilde soyutlanacak (`DataSource` arayüzü, config'ten sağlayıcı seçimi).
+
+---
+
+## 4. Analiz / Tavsiye Motoru — 3 Yaklaşımın Değerlendirmesi
+
+Kullanıcı tercihi: *"Hepsini güzelce değerlendirelim."* Aşağıda üç yaklaşım karşılaştırılıyor
+ve **hibrit** bir tasarım öneriliyor.
+
+### 4.1 Yaklaşım A — Kural Tabanlı + Göstergeler
+
+**Nasıl çalışır:** Sayısal sinyaller deterministik kurallardan üretilir.
+- Trend: fiyat > 200 günlük MA → "yukarı trend"; MA50/MA200 golden/death cross
+- Momentum: RSI(14) < 30 aşırı satım / > 70 aşırı alım; MACD kesişimi
+- Volatilite / risk: VIX seviyesi ve değişimi; ATR
+- Makro rejim: Fed/TCMB faiz yönü (son 3 karar), reel faiz, getiri eğrisi (10Y-2Y) tersine dönmüş mü
+- Korelasyon: DXY ↑ → altın/EM hisse baskısı; petrol ↑ → TR cari açık baskısı
+- Kur: USD/TRY momentum, TCMB rezerv trendi (EVDS)
+
+**Artıları:** Maliyetsiz, hızlı, tekrarlanabilir, şeffaf (neden bu sinyal — açıkça izlenebilir),
+backtest edilebilir, LLM halüsinasyonu yok.
+
+**Eksileri:** Haber/olayları "anlamıyor" (bir savaş haberi ile rutin bir açıklamayı ayırt edemez),
+niteliksel bağlamı kaçırır, kör noktalar (kural yazılmamış durum = sinyal yok), aşırı basitleştirme.
+
+### 4.2 Yaklaşım B — LLM Tabanlı (Claude API)
+
+**Nasıl çalışır:** Toplanan haberler + piyasa görüntüsü + portföy, yapılandırılmış bir prompt
+ile Claude API'ye gönderilir; model gerekçeli değerlendirme üretir (JSON şema ile: her varlık
+sınıfı için görünüm, riskler, izlenecek olaylar, güven düzeyi).
+
+**Artıları:** Niteliksel bağlamı yakalar (haber → etki zinciri), yeni/görülmemiş durumlara
+uyum sağlar, doğal dilde açıklama, çok kaynağı sentezler, sosyolojik/jeopolitik nüansı anlar.
+
+**Eksileri:** API maliyeti (aşağıda), halüsinasyon/aşırı güven riski, tekrarlanamazlık
+(aynı girdi ≠ aynı çıktı), güncel olmayan bilgiyle karışma riski, "kendinden emin ama yanlış"
+tehlikesi, girdi kalitesine çok bağımlı (RSS başlık-only ise sığ kalır).
+
+**Maliyet tahmini (Claude API, Sonnet sınıfı):**
+- Günlük brifing: ~15–40k girdi token + ~3k çıktı → kabaca $0.05–0.15/çalıştırma
+- Günde 1 otomatik + birkaç manuel → **~$3–10/ay**
+- Haber özetleme için daha ucuz model (Haiku) kullanılırsa daha da düşer
+
+### 4.3 Yaklaşım C — Hibrit (ÖNERİLEN)
+
+**Katmanlı tasarım:**
+
+```
+1) DETERMINISTIK KATMAN (kurallar + göstergeler)  ── her çalıştırmada
+   → Teknik sinyaller, makro rejim sınıflaması, risk skorları, korelasyon uyarıları
+   → Çıktı: yapılandırılmış "piyasa durumu" tablosu (sayısal, denetlenebilir)
+
+2) OLAY ÇIKARMA KATMANI (kural + hafif NLP/LLM-Haiku)  ── haber geldikçe
+   → RSS/haber akışından: hangi varlık sınıfını ilgilendiriyor, olay tipi (faiz/enflasyon/
+     jeopolitik/şirket), önem (0-3), ilk yön tahmini (+/-/nötr)
+   → De-duplikasyon, kümeleme (aynı olayın 10 kaynağı = 1 olay)
+
+3) SENTEZ KATMANI (LLM — Claude)  ── günlük + manuel talepte
+   → Girdi: (1)'in sayısal tablosu + (2)'nin önem sırasına dizilmiş olay listesi + portföy
+   → Prompt kuralları: "Sadece verilen veriye dayan, veri yoksa 'yetersiz bilgi' de,
+     her iddiaya gerekçe ve karşı-senaryo ekle, kesin dil kullanma, olasılık/senaryo dili kullan"
+   → Çıktı (JSON şema): varlık sınıfı bazında görünüm, portföy bazında gözlem,
+     izlenecek yaklaşan olaylar (takvim), risk uyarıları, güven düzeyi + belirsizlik notu
+
+4) SUNUM KATMANI
+   → Rapor: deterministik tablo + LLM sentezi yan yana; kullanıcı ikisini de görür
+   → LLM çıktısının her maddesi hangi veri/haberden geldiğini gösterir (izlenebilirlik)
+```
+
+**Neden hibrit?**
+- Sayısal omurga deterministik → güvenilir, backtest edilebilir, LLM'i "zeminler"
+- LLM sadece güçlü olduğu işte (niteliksel sentez) kullanılır, sayı üretmez
+- Maliyet kontrol altında (LLM günde ~1–3 kez, kısa girdi)
+- LLM bozulsa/kapalıysa sistem deterministik raporla çalışmaya devam eder
+- Şeffaflık: kullanıcı ham sinyalleri de görür, kör güven oluşmaz
+
+**Faz planı:**
+- **Faz 1:** Katman 1 (deterministik) + Katman 4 (sunum) — LLM'siz çalışan MVP
+- **Faz 2:** Katman 2 + 3 (olay çıkarma + LLM sentez) eklenir
+- **Faz 3:** Backtest, uyarı kuralları, ücretli kaynak entegrasyonu (opsiyonel)
+
+---
+
+## 5. Özellikler (Fonksiyonel Gereksinimler)
+
+### 5.1 Faz 1 — MVP (LLM'siz, çalışan iskelet)
+- [ ] Piyasa verisi ingestion: tüm varlık sınıfları için günlük fiyat/değişim çekme (yfinance/EVDS/FRED/CoinGecko)
+- [ ] Haber ingestion: RSS ağından başlık+özet+link toplama, SQLite'a yazma, de-dup
+- [ ] Makro seri ingestion: TCMB faizi, Fed faizi, TÜFE, CPI, VIX, DXY, getiri eğrisi
+- [ ] Deterministik analiz motoru: teknik göstergeler + makro rejim + korelasyon uyarıları
+- [ ] Portföy modülü: pozisyon girişi (varlık, miktar, maliyet, para birimi), güncel değerleme, dağılım grafiği
+- [ ] Dashboard: piyasa özeti kartları, portföy değeri & dağılımı, son haberler, deterministik sinyal tablosu
+- [ ] Rapor sayfası: "Günlük Piyasa Durumu" — sayısal özet + haber başlıkları, disclaimer başta/sonda
+- [ ] Scheduler: günde 1 otomatik veri çekme + rapor üretimi (sabah brifingi, saat ayarlanabilir)
+- [ ] Manuel "Şimdi Analiz Et" butonu
+- [ ] Ayarlar sayfası: izlenen enstrümanlar, RSS kaynakları, API anahtarları (.env), çalışma saati/sıklığı
+- [ ] İlk açılış disclaimer modal + kabul kaydı
+- [ ] SQLite şema + migration (Alembic veya basit init)
+
+### 5.2 Faz 2 — LLM Sentez
+- [ ] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması (kural + Haiku)
+- [ ] Haber kümeleme (aynı olayın çok kaynağı → tek olay, kaynak sayısı = önem sinyali)
+- [ ] Claude API entegrasyonu: sentez prompt'u, JSON şema çıktısı, hata/timeout yönetimi
+- [ ] Kişiselleştirilmiş rapor: portföy pozisyonları bazında gözlem ve risk notları
+- [ ] "İzlenecek olaylar takvimi": yaklaşan Fed/TCMB toplantıları, büyük bilançolar, makro veri günleri
+- [ ] LLM çıktısı izlenebilirlik: her madde → kaynak haber/veri linki
+- [ ] API kullanım/maliyet takibi (token sayacı, aylık tahmini maliyet göstergesi)
+- [ ] Rapor geçmişi: geçmiş raporları saklama, kıyaslama ("dün ne demiştik")
+
+### 5.3 Faz 3 — İleri (opsiyonel)
+- [ ] Backtest: deterministik sinyallerin geçmiş performansı
+- [ ] Kural tabanlı uyarılar: "USD/TRY %2 hareket etti", "VIX 30'u geçti", "portföyde X hissesi hakkında yüksek önemli haber"
+- [ ] Bildirim: masaüstü notification / e-posta (localde SMTP) / Telegram bot
+- [ ] Ücretli veri kaynağı entegrasyonu (config'ten aç/kapa)
+- [ ] GDELT jeopolitik nabız entegrasyonu
+- [ ] Senaryo analizi: "Fed 50bp indirirse portföyüme etkisi" — LLM what-if
+- [ ] Çoklu portföy / hesap
+- [ ] PDF rapor dışa aktarma
+
+### 5.4 Fonksiyonel Olmayan Gereksinimler
+- **Gizlilik:** Tüm portföy/veri localde SQLite'ta. Dışarı sadece: veri sağlayıcı API çağrıları
+  (portföy içeriği gönderilmez) ve LLM sentez çağrısı (portföy özeti gönderilir — kullanıcı
+  ayarlardan "portföyü LLM'e gönderme" seçeneğiyle kapatabilir, o zaman anonim varlık-sınıfı
+  dağılımı gönderilir).
+- **Dayanıklılık:** Bir kaynak hata verirse loglanır, diğerleri çalışır, rapor "X verisi
+  alınamadı" notuyla üretilir.
+- **Rate limit saygısı:** Her sağlayıcı için throttle + exponential backoff + local cache
+  (aynı veriyi tekrar çekme).
+- **Offline mod:** İnternet yoksa son çekilen veriyle çalışır, "veri N saat eski" uyarısı.
+- **Loglama:** Yapılandırılmış log (structlog), `logs/` altında.
+- **Test:** Kritik modüller için pytest — özellikle analiz motoru kuralları ve veri parse.
+- **Performans:** Tam veri çekme + rapor üretimi < 2 dk (LLM hariç).
+
+---
+
+## 6. Teknoloji Yığını
+
+| Katman | Seçim | Gerekçe |
+|---|---|---|
+| Dil | Python 3.11+ (mevcut ortam: 3.11.9) | Finans/veri ekosistemi |
+| Web framework | FastAPI | Async, Pydantic, otomatik docs |
+| ASGI server | Uvicorn | Standart |
+| DB | SQLite + SQLModel | Sıfır kurulum, tek dosya, ORM |
+| Migration | Alembic (veya basit `create_all` + versiyonlu init) | Şema evrimi |
+| Scheduler | APScheduler | In-process cron, ekstra servis yok |
+| Piyasa verisi | yfinance, requests (Stooq/EVDS/FRED/CoinGecko), pandas | — |
+| Teknik göstergeler | pandas + `ta` kütüphanesi | RSI/MACD/MA — `pandas-ta` PyPI'da bakımsız/kurulamıyor, `ta` tercih edildi |
+| Haber | feedparser (RSS), httpx (async), beautifulsoup4 (gerekirse) | — |
+| LLM | anthropic (Claude API) — Sonnet sentez, Haiku sınıflama | Kullanıcı Claude ekosisteminde |
+| Frontend | HTML + Alpine.js + Chart.js + Pico.css/Tailwind CDN | Build yok, hafif |
+| Config | pydantic-settings + `.env` | API anahtarları |
+| Loglama | structlog | Yapılandırılmış |
+| Test | pytest, pytest-asyncio, respx (HTTP mock) | — |
+| Kod kalite | ruff (lint+format), mypy (opsiyonel) | — |
+| Paketleme | uv veya pip + `pyproject.toml` | Modern |
+| Çalıştırma | `python -m app` → tarayıcıyı otomatik aç (`localhost:8000`) | Tek komut |
+
+> **Not (Streamlit alternatifi):** Streamlit çok daha az kodla dashboard verir ama:
+> (a) scheduler / arka plan işleri Streamlit'te zahmetli, (b) özelleştirme sınırlı,
+> (c) çok sayfalı karmaşık UI için uygun değil. Bu proje bir "veri + zamanlanmış iş +
+> LLM + zengin UI" projesi olduğu için **FastAPI + hafif frontend** daha doğru.
+> İsteğe bağlı: hızlı bir prototip için Faz 0'da Streamlit ile 1 günlük POC yapılabilir.
+
+---
+
+## 7. Veri Modeli (SQLite — taslak)
+
+```
+instruments        (id, symbol, name, asset_class, currency, data_source, active)
+prices             (id, instrument_id, date, open, high, low, close, volume, source)
+macro_series       (id, code, name, source, unit)         -- ör. TCMB_POLICY_RATE
+macro_observations (id, series_id, date, value)
+news_items         (id, source, title, summary, url, published_at, fetched_at,
+                    asset_classes[], event_type, importance, direction, cluster_id, raw_hash)
+event_clusters     (id, canonical_title, event_type, importance, first_seen, source_count)
+portfolio_positions(id, instrument_id | manual_label, asset_class, quantity, avg_cost,
+                    currency, opened_at, notes)
+analyses           (id, created_at, type[daily|manual], trigger,
+                    deterministic_json, llm_json, markdown_report, model_used,
+                    input_tokens, output_tokens, cost_estimate)
+settings           (key, value)                            -- watchlist, schedule, flags
+api_usage          (id, provider, endpoint, ts, tokens, cost, status)
+disclaimer_ack     (id, accepted_at, version)
+```
+
+---
+
+## 8. Proje Yapısı (taslak)
+
+```
+ekonomik-danisman/
+├── PLAN.md                    # bu dosya
+├── README.md
+├── DISCLAIMER.md              # tam yasal metin
+├── LICENSE                    # (öneri: özel/kapalı — dağıtım amaçlanmıyor; veya MIT + güçlü disclaimer)
+├── pyproject.toml
+├── .env.example               # API anahtarları şablonu (EVDS_KEY, FRED_KEY, FINNHUB_KEY, ANTHROPIC_API_KEY...)
+├── .gitignore                 # .env, *.db, logs/, __pycache__
+├── app/
+│   ├── __main__.py            # uvicorn başlat + tarayıcı aç
+│   ├── main.py                # FastAPI app, router mount
+│   ├── config.py              # pydantic-settings
+│   ├── db.py                  # engine, session, init
+│   ├── models.py              # SQLModel tabloları
+│   ├── api/
+│   │   ├── routes_dashboard.py
+│   │   ├── routes_portfolio.py
+│   │   ├── routes_news.py
+│   │   ├── routes_analysis.py
+│   │   └── routes_settings.py
+│   ├── ingestion/
+│   │   ├── base.py            # DataSource ABC (soyutlama — ücretsiz/ücretli değişimi buradan)
+│   │   ├── market_yfinance.py
+│   │   ├── market_stooq.py
+│   │   ├── macro_evds.py
+│   │   ├── macro_fred.py
+│   │   ├── crypto_coingecko.py
+│   │   ├── news_rss.py
+│   │   ├── news_finnhub.py
+│   │   └── registry.py        # aktif kaynakları config'ten kur
+│   ├── analysis/
+│   │   ├── indicators.py      # RSI, MACD, MA, ATR
+│   │   ├── macro_regime.py    # faiz yönü, getiri eğrisi, reel faiz
+│   │   ├── correlations.py    # DXY/altın, petrol/TR vb.
+│   │   ├── event_extraction.py# haber → sınıflama (Faz 2)
+│   │   ├── llm_synthesis.py   # Claude sentez (Faz 2)
+│   │   ├── prompts.py         # prompt şablonları + JSON şema
+│   │   └── report.py          # markdown rapor üretimi + disclaimer sarma
+│   ├── scheduler.py           # APScheduler işleri
+│   ├── static/                # css, js (Alpine, Chart.js)
+│   └── templates/             # Jinja2 sayfalar
+├── tests/
+│   ├── test_indicators.py
+│   ├── test_macro_regime.py
+│   ├── test_news_parse.py
+│   └── test_report_disclaimer.py   # her raporda disclaimer var mı
+├── data/                      # SQLite dosyası (gitignore)
+└── logs/
+```
+
+---
+
+## 9. Yol Haritası & Tahmini Efor
+
+| Aşama | İçerik | Tahmini |
+|---|---|---|
+| **Faz 0** | Repo init, iskelet, config, DB şema, `.env.example`, disclaimer dosyaları, README | 0.5 gün |
+| **Faz 1a** | Piyasa + makro + kripto ingestion + cache + SQLite yazma | 1–2 gün |
+| **Faz 1b** | RSS haber ingestion + de-dup + saklama | 1 gün |
+| **Faz 1c** | Deterministik analiz motoru (göstergeler + makro rejim + korelasyon) + testler | 1–2 gün |
+| **Faz 1d** | Portföy modülü + değerleme | 1 gün |
+| **Faz 1e** | Frontend: dashboard + portföy + haberler + rapor sayfaları | 2–3 gün |
+| **Faz 1f** | Scheduler + günlük brifing + manuel tetik + disclaimer modal | 1 gün |
+| **→ Faz 1 MVP tamamlanır** | Çalışan, LLM'siz sistem | **~9–13 gün** |
+| **Faz 2a** | Olay çıkarma + haber kümeleme | 1–2 gün |
+| **Faz 2b** | Claude API sentez + JSON şema + izlenebilirlik + maliyet takibi | 2–3 gün |
+| **Faz 2c** | Kişiselleştirilmiş rapor + olay takvimi + rapor geçmişi | 1–2 gün |
+| **→ Faz 2 tamamlanır** | Tam özellikli danışman | **+4–7 gün** |
+| **Faz 3** | Backtest, uyarılar, bildirimler, ücretli kaynaklar, senaryo analizi | İhtiyaca göre |
+
+---
+
+## 10. Riskler ve Azaltımlar
+
+| Risk | Etki | Azaltım |
+|---|---|---|
+| Ücretsiz veri kaynağı bozulur/kapanır (yfinance, borsapy) | Veri kesintisi | Çoklu kaynak + `DataSource` soyutlaması + Stooq/EVDS yedek + "veri eski" uyarısı |
+| RSS başlık-only → sığ analiz | Tavsiye kalitesi düşer | Çok kaynak (aynı olay çok açıdan) + Finnhub şirket haberi + Faz 3'te ücretli seçenek |
+| LLM halüsinasyonu / aşırı güven | Yanlış yönlendirme | Deterministik zeminleme + "sadece veriye dayan" prompt + her madde izlenebilir + kesin dil yasak + karşı-senaryo zorunlu |
+| Yasal sorumluluk | Hukuki risk | Güçlü disclaimer (modal + her rapor + dosya) + tek kullanıcı/local + "yatırım tavsiyesi değildir" her yerde + SPK atfı |
+| API maliyeti kontrolsüz büyür | Beklenmedik fatura | Token sayacı + aylık limit ayarı + Haiku ucuz model + LLM günde sınırlı çağrı + cache |
+| Rate limit / IP ban | Veri çekilemez | Throttle + backoff + cache + gece toplu çekim |
+| Kur/BIST intraday verisi yetersiz (ücretsiz) | Gün içi analiz zayıf | Faz 1'de günlük kapanış yeterli; intraday Faz 3 (Twelve Data / ücretli) |
+| Aşırı mühendislik / kapsam kayması | Proje bitmez | Katı faz disiplini — Faz 1 MVP LLM'siz bitmeden Faz 2'ye geçme |
+
+---
+
+## 11. Kararlar (netleşti — 2026-08-31)
+
+1. **Veri kaynağı seti:** ✅ **Tamamen ücretsiz yığın** (Bölüm 3.3). yfinance + Stooq + TCMB EVDS
+   + FRED + CoinGecko + Finnhub (ücretsiz) + geniş RSS ağı. Ücretli kaynaklar Faz 3'e ertelendi,
+   mimari `DataSource` soyutlamasıyla ileride eklenebilir kalacak.
+2. **LLM modeli & bütçe:** ✅ **Aylık ~$3–10 API maliyeti kabul edildi.** Sonnet sentez + Haiku
+   sınıflama. Token sayacı + aylık limit ayarı yine de eklenecek.
+3. **LICENSE:** ✅ **All rights reserved** (özel/kapalı). Dağıtım amaçlanmıyor.
+4. **Repo görünürlüğü:** ✅ **Private.**
+5. **Sabah brifingi saati:** Varsayılan **08:30 TSİ**, ayarlardan değiştirilebilir.
+6. **İzlenecek başlangıç enstrüman listesi:** Makul bir varsayılan liste ile başlanacak
+   (XU100, USD/TRY, EUR/TRY, gram altın, ons altın, Brent, BTC, ETH, S&P500, Nasdaq100,
+   US10Y, DXY), kullanıcı ayarlardan düzenler.
+7. **Faz 0 Streamlit POC:** Yapılmayacak — doğrudan FastAPI ile başlanacak.
+
+---
+
+## Ek A — Başlangıç RSS Kaynak Listesi (taslak)
+
+**Global / İngilizce:**
+- Reuters (Business, Markets, World)
+- Associated Press (Business)
+- BBC News (Business, World)
+- CNBC (Top News, Markets, Economy)
+- MarketWatch (Top Stories, Market Pulse)
+- Yahoo Finance
+- Financial Times (başlıklar — RSS)
+- The Economist (Finance & economics)
+- Investing.com (Economy, Forex, Commodities)
+- Federal Reserve (press releases)
+- ECB (press releases)
+
+**Türkiye:**
+- Anadolu Ajansı (Ekonomi)
+- Bloomberg HT
+- Dünya Gazetesi
+- Ekonomim (eski Dünya)
+- Investing.com Türkçe
+- BigPara / Hürriyet Ekonomi
+- Reuters Türkçe (varsa)
+- TCMB duyurular
+- BIST / KAP duyuru akışı (şirket bildirimleri)
+
+**Kripto:**
+- CoinDesk
+- Cointelegraph
+
+**Jeopolitik / genel:**
+- Al Jazeera
+- Reuters World
+- (Faz 3) GDELT olay akışı
+
+> Not: Bazı yayıncılar RSS'i kaldırmış olabilir; ingestion katmanı her feed için
+> "sağlıklı mı" kontrolü yapacak ve ölü feed'leri işaretleyecek.
+
+---
+
+## Ek B — Örnek LLM Sentez Çıktı Şeması (JSON)
+
+```json
+{
+  "generated_at": "2026-08-31T08:30:00+03:00",
+  "disclaimer": "Bu bir yatırım tavsiyesi değildir. ...",
+  "market_regime": {
+    "summary": "...",
+    "fed_path": "indirim eğilimi",
+    "tcmb_path": "...",
+    "yield_curve": "normalleşiyor",
+    "risk_sentiment": "nötr-pozitif"
+  },
+  "asset_class_views": [
+    {
+      "asset_class": "BIST",
+      "outlook": "temkinli",
+      "confidence": "orta",
+      "drivers": ["...", "..."],
+      "risks": ["...", "..."],
+      "counter_scenario": "...",
+      "sources": ["news_id:123", "macro:TCMB_POLICY_RATE"]
+    }
+  ],
+  "portfolio_observations": [
+    {
+      "position": "THYAO",
+      "observation": "...",
+      "relevant_events": ["cluster_id:45"],
+      "risk_note": "..."
+    }
+  ],
+  "watch_calendar": [
+    {"date": "2026-09-18", "event": "Fed FOMC kararı", "relevance": "yüksek"}
+  ],
+  "uncertainty_note": "RSS başlık verisiyle çalışıldığı için ... sınırlıdır.",
+  "data_gaps": ["BIST intraday verisi yok"]
+}
+```
+
+---
+
+*Sonraki adım: Bölüm 11'deki açık kararlar netleştirilince Faz 0 (repo init + iskelet) başlar.*

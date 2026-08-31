@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Ekonomik Danışman{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">📊 Ekonomik Danışman <span class="badge">yerel</span></div>
+    <nav>
+      <a href="/">Panel</a>
+      <a href="/portfolio">Portföy</a>
+      <a href="/news">Haberler</a>
+      <a href="/analysis">Analiz</a>
+      <a href="/settings">Ayarlar</a>
+    </nav>
+  </header>
+
+  <main class="content">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="disclaimer-footer">
+    ⚠️ Bu uygulama <strong>yatırım tavsiyesi değildir</strong>. Yalnızca bilgilendirme
+    amaçlıdır; tüm yatırım kararlarının sorumluluğu kullanıcıya aittir.
+    <a href="/disclaimer">Tam metni oku</a>.
+  </footer>
+</body>
+</html>

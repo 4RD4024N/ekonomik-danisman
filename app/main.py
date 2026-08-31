@@ -1,0 +1,88 @@
+"""FastAPI uygulaması — giriş noktası.
+
+Faz 0: iskelet — DB init, disclaimer akışı, boş dashboard sayfası.
+Sonraki fazlarda app/api/routes_*.py router'ları burada mount edilecek.
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+import structlog
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlmodel import Session, select
+
+from app.config import BASE_DIR, get_settings
+from app.db import engine, init_db
+from app.models import DisclaimerAck
+from app.seed import seed_default_instruments
+
+log = structlog.get_logger()
+settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    with Session(engine) as session:
+        added = seed_default_instruments(session)
+        if added:
+            log.info("seed.instruments", added=added)
+    log.info("app.started", host=settings.app_host, port=settings.app_port)
+    yield
+    log.info("app.stopped")
+
+
+app = FastAPI(title="Ekonomik Danışman", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "app" / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
+
+DISCLAIMER_VERSION = "1"
+
+
+def _disclaimer_accepted() -> bool:
+    with Session(engine) as session:
+        ack = session.exec(
+            select(DisclaimerAck).where(DisclaimerAck.version == DISCLAIMER_VERSION)
+        ).first()
+        return ack is not None
+
+
+@app.get("/")
+def index(request: Request):
+    if not _disclaimer_accepted():
+        return RedirectResponse(url="/disclaimer")
+    return templates.TemplateResponse(
+        request=request, name="dashboard.html", context={"settings": settings}
+    )
+
+
+@app.get("/disclaimer")
+def disclaimer_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="disclaimer.html",
+        context={"version": DISCLAIMER_VERSION},
+    )
+
+
+@app.get("/disclaimer/full")
+def disclaimer_full():
+    text = (BASE_DIR / "DISCLAIMER.md").read_text(encoding="utf-8")
+    return PlainTextResponse(text, media_type="text/markdown; charset=utf-8")
+
+
+@app.post("/disclaimer/accept")
+def disclaimer_accept():
+    with Session(engine) as session:
+        session.add(DisclaimerAck(version=DISCLAIMER_VERSION))
+        session.commit()
+    return RedirectResponse(url="/", status_code=303)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "disclaimer_accepted": _disclaimer_accepted()}
