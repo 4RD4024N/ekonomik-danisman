@@ -23,12 +23,13 @@
     <p class="muted">Yükleniyor…</p>
   </div>
 
+  <h2>Son Haberler</h2>
+  <div id="news-list" class="news-list">
+    <p class="muted">Yükleniyor…</p>
+  </div>
+
   <h2>Yakında</h2>
   <div class="cards">
-    <div class="card">
-      <h3>Haber Akışı</h3>
-      <p class="muted">Faz 1b'de eklenecek.</p>
-    </div>
     <div class="card">
       <h3>Portföy</h3>
       <p class="muted">Faz 1d'de eklenecek.</p>
@@ -46,6 +47,12 @@ function fmtChange(pct) {
   const cls = pct > 0 ? 'pos' : (pct < 0 ? 'neg' : 'flat');
   const sign = pct > 0 ? '+' : '';
   return `<span class="change ${cls}">${sign}${pct.toFixed(2)}%</span>`;
+}
+
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
 }
 
 async function loadMarketSummary() {
@@ -95,6 +102,38 @@ async function loadMacroSummary() {
   }
 }
 
+function timeAgo(isoString) {
+  if (!isoString) return '';
+  const diffMs = Date.now() - new Date(isoString + 'Z').getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'az önce';
+  if (mins < 60) return `${mins} dk önce`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} sa önce`;
+  return `${Math.floor(hours / 24)} gün önce`;
+}
+
+async function loadNews() {
+  const el = document.getElementById('news-list');
+  try {
+    const res = await fetch('/api/news?limit=30');
+    const data = await res.json();
+    if (!data.items.length) {
+      el.innerHTML = '<p class="muted">Henüz haber çekilmedi. "Şimdi Veri Çek" ile başlatabilirsiniz.</p>';
+      return;
+    }
+    el.innerHTML = data.items.map(n => `
+      <a class="news-item" href="${n.url}" target="_blank" rel="noopener noreferrer">
+        <div class="news-source">${escapeHtml(n.source)}</div>
+        <div class="news-title">${escapeHtml(n.title)}</div>
+        <div class="news-meta muted small">${timeAgo(n.published_at || n.fetched_at)}</div>
+      </a>
+    `).join('');
+  } catch (e) {
+    el.innerHTML = '<p class="muted">Haberler yüklenemedi.</p>';
+  }
+}
+
 async function runIngest() {
   const btn = document.getElementById('ingest-btn');
   const status = document.getElementById('ingest-status');
@@ -103,12 +142,12 @@ async function runIngest() {
   try {
     const res = await fetch('/api/ingest/run', { method: 'POST' });
     const data = await res.json();
-    const priceOk = Object.values(data.prices).filter(p => p.ok).length;
-    const priceTotal = Object.keys(data.prices).length;
-    const macroOk = Object.values(data.macro).filter(m => m.ok).length;
-    const macroTotal = Object.keys(data.macro).length;
-    status.textContent = `Tamamlandı: piyasa ${priceOk}/${priceTotal}, makro ${macroOk}/${macroTotal} kaynak başarılı.`;
-    await Promise.all([loadMarketSummary(), loadMacroSummary()]);
+    const summarize = (obj) => {
+      const ok = Object.values(obj).filter(x => x.ok).length;
+      return `${ok}/${Object.keys(obj).length}`;
+    };
+    status.textContent = `Tamamlandı: piyasa ${summarize(data.prices)}, makro ${summarize(data.macro)}, haber ${summarize(data.news)} kaynak başarılı.`;
+    await Promise.all([loadMarketSummary(), loadMacroSummary(), loadNews()]);
   } catch (e) {
     status.textContent = 'Veri çekme sırasında hata oluştu.';
   } finally {
@@ -118,5 +157,6 @@ async function runIngest() {
 
 loadMarketSummary();
 loadMacroSummary();
+loadNews();
 </script>
 {% endblock %}

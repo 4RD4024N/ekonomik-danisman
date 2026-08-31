@@ -83,6 +83,8 @@ def ingest_all_prices(session: Session) -> dict[str, FetchResult]:
         )
         new_count = 0
         for p in points:
+            if p.close is None or p.close != p.close:  # NaN/None güvenlik ağı — close NOT NULL
+                continue
             day = p.date.replace(hour=0, minute=0, second=0, microsecond=0)
             if day in existing_dates:
                 continue
@@ -159,7 +161,7 @@ def ingest_all_macro(session: Session) -> dict[str, FetchResult]:
         ("US_2Y_YIELD", "fred", "US 2Y Treasury Yield", macro_fred.SERIES["US_2Y_YIELD"]),
         ("VIX", "fred", "CBOE Volatility Index", macro_fred.SERIES["VIX"]),
         ("TCMB_POLICY_RATE", "evds", "TCMB Politika Faizi (1 Hafta Repo)", macro_evds.SERIES["TCMB_POLICY_RATE"]),
-        ("TR_CPI", "evds", "Türkiye TÜFE (Yıllık %)", macro_evds.SERIES["TR_CPI"]),
+        ("TR_CPI", "evds", "Türkiye TÜFE Endeksi (2003=100)", macro_evds.SERIES["TR_CPI"]),
         ("USDTRY_OFFICIAL", "evds", "USD/TRY (TCMB Resmi)", macro_evds.SERIES["USDTRY_OFFICIAL"]),
     ]
     results: dict[str, FetchResult] = {}

@@ -7,8 +7,9 @@ from fastapi import APIRouter
 from sqlmodel import Session, select
 
 from app.db import engine
+from app.ingestion.news_registry import ingest_all_news
 from app.ingestion.registry import ingest_all_macro, ingest_all_prices
-from app.models import Instrument, MacroObservation, MacroSeries, Price
+from app.models import Instrument, MacroObservation, MacroSeries, NewsItem, Price
 
 log = structlog.get_logger()
 router = APIRouter()
@@ -23,10 +24,15 @@ def run_ingest():
     with Session(engine) as session:
         price_results = ingest_all_prices(session)
         macro_results = ingest_all_macro(session)
+        news_results = ingest_all_news(session)
+
+    def _serialize(results):
+        return {k: {"ok": v.ok, "fetched": v.points_fetched, "source": v.source, "error": v.error} for k, v in results.items()}
 
     return {
-        "prices": {k: {"ok": v.ok, "fetched": v.points_fetched, "source": v.source, "error": v.error} for k, v in price_results.items()},
-        "macro": {k: {"ok": v.ok, "fetched": v.points_fetched, "source": v.source, "error": v.error} for k, v in macro_results.items()},
+        "prices": _serialize(price_results),
+        "macro": _serialize(macro_results),
+        "news": _serialize(news_results),
     }
 
 
@@ -63,6 +69,31 @@ def market_summary():
                     )
             summary.append(entry)
         return {"instruments": summary}
+
+
+@router.get("/api/news")
+def list_news(limit: int = 30):
+    """En son haberler, yayın tarihine göre (yoksa çekilme tarihine göre) azalan sırada."""
+    with Session(engine) as session:
+        items = session.exec(
+            select(NewsItem)
+            .order_by(NewsItem.published_at.desc().nulls_last(), NewsItem.fetched_at.desc())
+            .limit(min(limit, 100))
+        ).all()
+        return {
+            "items": [
+                {
+                    "id": n.id,
+                    "source": n.source,
+                    "title": n.title,
+                    "summary": n.summary[:280],
+                    "url": n.url,
+                    "published_at": n.published_at.isoformat() if n.published_at else None,
+                    "fetched_at": n.fetched_at.isoformat(),
+                }
+                for n in items
+            ]
+        }
 
 
 @router.get("/api/dashboard/macro-summary")

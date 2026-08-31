@@ -15,6 +15,7 @@ from sqlmodel import Session, select
 
 from app.config import get_settings
 from app.db import engine
+from app.ingestion.news_registry import ingest_all_news
 from app.ingestion.registry import ingest_all_macro, ingest_all_prices
 from app.models import Setting
 
@@ -30,18 +31,21 @@ _scheduler: BackgroundScheduler | None = None
 
 
 def run_ingest_job() -> None:
-    """Hem fiyat hem makro veriyi çeker. Hatalar (kaynak bazlı) zaten registry içinde
-    yutulup loglanıyor; burada sadece genel bir özet log'u atılır."""
+    """Fiyat, makro ve haber verisini çeker. Hatalar (kaynak bazlı) zaten registry
+    içinde yutulup loglanıyor; burada sadece genel bir özet log'u atılır."""
     log.info("scheduler.ingest_start")
     with Session(engine) as session:
         price_results = ingest_all_prices(session)
         macro_results = ingest_all_macro(session)
+        news_results = ingest_all_news(session)
     price_ok = sum(1 for r in price_results.values() if r.ok)
     macro_ok = sum(1 for r in macro_results.values() if r.ok)
+    news_ok = sum(1 for r in news_results.values() if r.ok)
     log.info(
         "scheduler.ingest_done",
         prices_ok=f"{price_ok}/{len(price_results)}",
         macro_ok=f"{macro_ok}/{len(macro_results)}",
+        news_ok=f"{news_ok}/{len(news_results)}",
     )
 
 

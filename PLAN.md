@@ -257,10 +257,12 @@ tehlikesi, girdi kalitesine çok bağımlı (RSS başlık-only ise sığ kalır)
       (yfinance birincil + Stooq yedek + CoinGecko kripto) — `app/ingestion/registry.py`
 - [x] Makro seri ingestion: Fed faizi, CPI, 10Y/2Y getiri, VIX (FRED); TCMB politika
       faizi/TÜFE/USDTRY resmi kur (EVDS) — ikisi de canlı çalıştırmada doğrulandı (§ 3.1.1)
-- [ ] Haber ingestion: RSS ağından başlık+özet+link toplama, SQLite'a yazma, de-dup (Faz 1b)
+- [x] Haber ingestion: 16 RSS kaynağından (global + TR + kripto + jeopolitik, bkz. Ek A)
+      başlık+özet+link toplama, SQLite'a yazma, hash bazlı de-dup — `app/ingestion/news_rss.py`,
+      `news_registry.py`. Canlı doğrulandı: 16/16 kaynak başarılı.
 - [ ] Deterministik analiz motoru: teknik göstergeler + makro rejim + korelasyon uyarıları (Faz 1c)
 - [ ] Portföy modülü: pozisyon girişi (varlık, miktar, maliyet, para birimi), güncel değerleme, dağılım grafiği (Faz 1d)
-- [x] Dashboard: piyasa özeti kartları + makro gösterge kartları (haber/portföy/rapor Faz 1b-1f'de eklenecek)
+- [x] Dashboard: piyasa özeti + makro gösterge kartları + son haberler listesi (portföy/rapor Faz 1d/1e'de eklenecek)
 - [ ] Rapor sayfası: "Günlük Piyasa Durumu" — sayısal özet + haber başlıkları, disclaimer başta/sonda (Faz 1e)
 - [x] Scheduler: günde 1 otomatik veri çekme (saat ayarlanabilir) + opsiyonel aralıklı güncelleme — `app/scheduler.py`, `/settings`
 - [x] Manuel "Şimdi Veri Çek" butonu (dashboard) — rapor üretimiyle birleşimi Faz 1e'de
@@ -465,31 +467,26 @@ ekonomik-danisman/
 
 ---
 
-## Ek A — Başlangıç RSS Kaynak Listesi (taslak)
+## Ek A — RSS Kaynak Listesi (Faz 1b'de uygulandı, canlı doğrulandı)
+
+Aşağıdaki 16 kaynak `app/ingestion/news_rss.py` içinde tanımlı ve 2026-08-31'de canlı
+çalıştırmada tamamı başarıyla veri döndürdü. İlk taslakta yer alan bazı adaylar (Reuters'ın
+genel RSS'i — 404, Financial Times, The Economist, Fed/ECB basın bültenleri, BigPara,
+GDELT) ya feed'i kaldırmış ya da doğrudan RSS sunmuyor; bunlar kapsam dışı bırakıldı veya
+Faz 2/3'e ertelendi (aşağıda not edildi).
 
 **Global / İngilizce:**
-- Reuters (Business, Markets, World)
-- Associated Press (Business)
-- BBC News (Business, World)
-- CNBC (Top News, Markets, Economy)
-- MarketWatch (Top Stories, Market Pulse)
+- BBC Business, BBC World
+- CNBC Top News, CNBC Markets
+- MarketWatch Top Stories
 - Yahoo Finance
-- Financial Times (başlıklar — RSS)
-- The Economist (Finance & economics)
 - Investing.com (Economy, Forex, Commodities)
-- Federal Reserve (press releases)
-- ECB (press releases)
 
 **Türkiye:**
 - Anadolu Ajansı (Ekonomi)
 - Bloomberg HT
 - Dünya Gazetesi
-- Ekonomim (eski Dünya)
 - Investing.com Türkçe
-- BigPara / Hürriyet Ekonomi
-- Reuters Türkçe (varsa)
-- TCMB duyurular
-- BIST / KAP duyuru akışı (şirket bildirimleri)
 
 **Kripto:**
 - CoinDesk
@@ -497,11 +494,17 @@ ekonomik-danisman/
 
 **Jeopolitik / genel:**
 - Al Jazeera
-- Reuters World
-- (Faz 3) GDELT olay akışı
 
-> Not: Bazı yayıncılar RSS'i kaldırmış olabilir; ingestion katmanı her feed için
-> "sağlıklı mı" kontrolü yapacak ve ölü feed'leri işaretleyecek.
+**Ertelendi / kapsam dışı:**
+- Reuters genel RSS'i artık yayınlanmıyor (404) — Reuters kapsamı diğer kaynaklarda
+  (BBC, CNBC, Investing.com) alıntılanan haberlerle dolaylı olarak var.
+- Financial Times, The Economist: RSS'leri paywall'lı/kısıtlı, kapsam dışı bırakıldı.
+- Fed/ECB basın bültenleri, TCMB duyuruları, BIST/KAP bildirimleri: RSS formatında
+  sunulmuyor — Faz 2/3'te ayrı scraper/duyuru API'si olarak değerlendirilebilir.
+- GDELT: PLAN.md § 4.3'te zaten Faz 2/3 olarak planlanmıştı, değişmedi.
+
+> Not: `app/ingestion/news_rss.py` her feed'i bağımsız try/except ile çeker — biri
+> kaldırılır/bozulursa diğerleri etkilenmez, sadece o kaynağın sonucu `ok:false` döner.
 
 ---
 

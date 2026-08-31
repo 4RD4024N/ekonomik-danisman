@@ -33,6 +33,12 @@ def fetch_history(symbol: str, period: str = "6mo") -> list[PricePoint]:
 
     points: list[PricePoint] = []
     for idx, row in df.iterrows():
+        close = row.get("Close")
+        # Henüz kapanmamış bugünkü mum ya da veri boşluğu -> Close NaN gelebilir;
+        # close NOT NULL bir alan olduğu için böyle satırlar atlanır (ör. XU100'ün
+        # işlem devam ederken çekilen son satırı).
+        if close is None or close != close:  # NaN kontrolü: NaN != NaN
+            continue
         try:
             points.append(
                 PricePoint(
@@ -40,7 +46,7 @@ def fetch_history(symbol: str, period: str = "6mo") -> list[PricePoint]:
                     open=float(row.get("Open")) if row.get("Open") == row.get("Open") else None,
                     high=float(row.get("High")) if row.get("High") == row.get("High") else None,
                     low=float(row.get("Low")) if row.get("Low") == row.get("Low") else None,
-                    close=float(row["Close"]),
+                    close=float(close),
                     volume=float(row.get("Volume")) if row.get("Volume") == row.get("Volume") else None,
                 )
             )
