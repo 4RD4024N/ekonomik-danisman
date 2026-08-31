@@ -318,6 +318,59 @@ istediği hisseyi el ile girebilsin (ör. Aselsan/ASELS, Türk Hava Yolları/THY
       kaynağı) + detay sayfası (gerçek 15 KAP bildirimi, temel veriler) uçtan uca
       çalıştı, eklenen hisseler dashboard/analiz raporuna otomatik dahil oldu.
 
+### 5.1.2 İşlem Tabanlı Portföy + Hisseye Özel Teknik Görünüm + Finnhub (kullanıcı talebi #2)
+
+Kullanıcı talebi: "finnhub için de api koydum. eklenen hisseler proje durdurulup
+tekrar çalıştığında silinmesin. mevcut portföye ekleme ve çıkarma yapılabilsin.
+alınan ve satılan hisse miktarı işlenebilsin. seçilen hisselerle alakalı al sat
+tavsiyesi yapılsın."
+
+**Netleştirme (kullanıcı onayı ile):**
+- "Al sat tavsiyesi" → **güçlü sinyal + gerekçe** olarak uygulandı, asla emir kipinde
+  ("AL"/"SAT" etiketi) değil. Gerekçe: DISCLAIMER.md ve her rapor "yatırım tavsiyesi
+  değildir" taahhüdü üzerine kurulu; doğrudan al/sat komutu SPK mevzuatı açısından bu
+  taahhüdü çelişkiye düşürür. Bunun yerine yön + güç + gerekçe + karşı senaryo dili.
+- "Hisseler silinmiyor" konusu araştırıldı: kod tarafında `data/app.db`'yi silen
+  hiçbir yol yok (`init_db()` yalnızca `create_all`, var olan veriye dokunmaz);
+  önceki oturumlarda geliştirme/test döngüsünde atılan `rm -f data/app.db` komutları
+  kullanıcı verisini etkilememişti. Yine de garanti için portföy silme davranışı
+  netleştirildi (aşağıda).
+
+**Uygulananlar:**
+- [x] **Transaction tablosu** (`app/models.py`): her pozisyon artık bir işlem
+      defterinden oluşuyor — BUY/SELL kayıtları ayrı ayrı saklanır, `quantity`/
+      `avg_cost` bunlardan **ağırlıklı ortalama maliyet** yöntemiyle otomatik
+      hesaplanır (`recompute_position_from_transactions`, `routes_portfolio.py`).
+      Satış maliyeti değiştirmez, yalnızca miktarı azaltır (standart muhasebe).
+- [x] `POST /api/portfolio`: yeni pozisyon açar (= ilk BUY işlemi). Aynı enstrüman
+      için zaten açık pozisyon varsa 409 döner (kullanıcı /transaction kullanmalı).
+- [x] `POST /api/portfolio/{id}/transaction`: mevcut pozisyona BUY veya SELL ekler;
+      SELL, mevcut miktardan fazlaysa 400 ile reddedilir. `GET .../transactions`:
+      tam işlem geçmişi (ters kronolojik).
+- [x] Miktarı 0'a düşen (tamamen satılan) pozisyonlar listede gösterilmez ama
+      **silinmez** — Transaction geçmişi korunur. `DELETE /{id}` ise pozisyonu VE
+      tüm geçmişini kalıcı siler (portföyden tamamen çıkarmak için).
+- [x] `/portfolio` sayfası: "Yeni Pozisyon" formu (ilk BUY) + her satırda "İşlem"
+      modalı (BUY/SELL ekleme + işlem geçmişi görüntüleme).
+- [x] `/stocks/{symbol}` sayfasına "Portföye Ekle" hızlı formu eklendi — hisse
+      detayından doğrudan miktar+fiyat girip pozisyon açılabiliyor.
+- [x] **Hisseye özel teknik görünüm** (`app/analysis/stock_stance.py`): RSI + trend +
+      MACD + golden cross kombinasyonundan kural tabanlı bir "güçlü yukarı / yukarı /
+      nötr / aşağı / güçlü aşağı" skoru + gerekçe listesi + karşı senaryo listesi
+      üretir. Emir kipi (al/sat) hiçbir yerde kullanılmaz — yalnızca "eğilim/risk/
+      gözlem" dili (LLM sentez prompt'undaki § 4.3 Katman 3 ilkesiyle aynı, burada
+      deterministik/anında). `/stocks/{symbol}` sayfasında "Teknik Görünüm" kartı.
+- [x] `app/ingestion/market_finnhub.py`: ABD/global hisse profili + haberi (anahtar
+      girildi, canlı test edildi: AAPL için çalışıyor). **BIST desteklenmiyor** —
+      canlı test doğruladı: Finnhub ücretsiz tier'ı BIST sembollerinde
+      `"You don't have access to this resource"` hatası veriyor (hem profile2 hem
+      company-news). Bu modül şu an yalnızca altyapı olarak hazır; global hisse
+      arama/ekleme akışına bağlanması (BIST'inkine benzer) Faz 3'e not düşüldü.
+- [x] 12 yeni portföy testi (ortalama maliyet hesaplaması, kısmi/tam satış, 409/400
+      hata yolları) + canlı doğrulama: 10@380 + 10@400 → 20 lot @ ortalama 390
+      (doğru), 5 lot satış → 15 lot, ortalama hâlâ 390 (doğru — satış maliyeti
+      değiştirmiyor). Toplam test: 46/46 geçiyor.
+
 ### 5.2 Faz 2 — LLM Sentez
 - [x] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması
       (Haiku 4.5) — `app/analysis/event_extraction.py`. Bir çalıştırmada en fazla 60
@@ -366,6 +419,9 @@ Canlı çalıştırmada gerçek Claude API ile uçtan uca doğrulandı (~$0.16 m
 - [ ] PDF rapor dışa aktarma
 - [ ] İzlenen enstrüman listesi ve RSS kaynaklarını Ayarlar sayfasından ekleme/çıkarma
       (şu an Faz 1'de kod içinde sabit — seed.py, news_rss.py)
+- [ ] Global hisse (ABD/dünya) arama & ekleme akışı — BIST'teki /stocks arayüzüne
+      benzer, Finnhub'ı (market_finnhub.py, zaten kurulu ve test edildi) profil/haber
+      kaynağı olarak kullanacak şekilde
 
 ### 5.4 Fonksiyonel Olmayan Gereksinimler
 - **Gizlilik:** Tüm portföy/veri localde SQLite'ta. Dışarı sadece: veri sağlayıcı API çağrıları

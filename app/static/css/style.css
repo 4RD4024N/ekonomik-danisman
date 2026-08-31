@@ -289,3 +289,60 @@ nav a:hover { color: var(--text); }
   cursor: pointer;
 }
 .search-result-row strong { margin-right: 8px; }
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+.modal-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  width: 100%;
+  max-width: 460px;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+.modal-box h3 { margin-top: 0; }
+.modal-box select,
+.modal-box input[type="number"],
+.modal-box input[type="text"] {
+  width: 100%;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  margin-top: 4px;
+}
+.modal-box button[type="submit"] {
+  background: var(--accent);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+.tx-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+.tx-row:last-child { border-bottom: none; }
+.tx-type-buy { color: #4caf50; font-weight: 600; font-size: 0.78rem; }
+.tx-type-sell { color: #f45b5b; font-weight: 600; font-size: 0.78rem; }
+
+.stance-card { grid-column: 1 / -1; }
+.stance-card h3 { display: flex; align-items: center; gap: 10px; }
+.stance-list { margin-top: 10px; font-size: 0.88rem; line-height: 1.6; }
+.stance-list div { margin-bottom: 4px; }

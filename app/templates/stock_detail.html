@@ -15,6 +15,19 @@
   <div id="stock-content">
     <p class="muted">Yükleniyor…</p>
   </div>
+
+  <div class="card" style="max-width:420px; margin-top:16px;">
+    <h3>Portföye Ekle</h3>
+    <p class="muted small">Bu hisseden alım yaptıysanız buradan doğrudan pozisyon açabilirsiniz.</p>
+    <form onsubmit="return submitAddToPortfolio(event)">
+      <label class="field-label">Miktar</label>
+      <input type="number" id="pf-quantity" step="any" min="0" required />
+      <label class="field-label">Alım fiyatı (birim başına, TRY)</label>
+      <input type="number" id="pf-price" step="any" min="0" required />
+      <button type="submit" style="margin-top:12px;">Portföye Ekle</button>
+      <p id="pf-status" class="muted small"></p>
+    </form>
+  </div>
 </section>
 
 <script>
@@ -40,6 +53,11 @@ function fmtNum(v, opts) {
 
 const TREND_LABELS = {yukari: 'Yukarı trend', asagi: 'Aşağı trend', notr: 'Nötr', yetersiz_veri: 'Yetersiz veri'};
 const RSI_LABELS = {asiri_satim: 'Aşırı satım', asiri_alim: 'Aşırı alım', notr: 'Nötr', yetersiz_veri: 'Yetersiz veri'};
+const OUTLOOK_CLASS = {
+  guclu_yukari: 'pos', yukari: 'pos', notr: 'flat', asagi: 'neg', guclu_asagi: 'neg', yetersiz_veri: 'flat'
+};
+
+let INSTRUMENT_ID = null;
 
 async function loadDetail() {
   const el = document.getElementById('stock-content');
@@ -47,8 +65,24 @@ async function loadDetail() {
     const res = await fetch(`/api/stocks/${SYMBOL}/detail`);
     const d = await res.json();
     document.getElementById('stock-title').textContent = `${d.symbol} — ${d.name}`;
+    INSTRUMENT_ID = d.instrument_id;
 
     let html = '';
+
+    // Teknik görünüm (deterministik, kural tabanlı — emir değil, gözlem+gerekçe)
+    if (d.stance) {
+      const st = d.stance;
+      const cls = OUTLOOK_CLASS[st.outlook] || 'flat';
+      html += `
+        <div class="card stance-card">
+          <h3>Teknik Görünüm <span class="change ${cls}">${escapeHtml(st.outlook_label)}</span></h3>
+          <p class="muted small">Bu görünüm kural tabanlı teknik göstergelerden üretilir; bir alım/satım
+          önerisi değildir, yalnızca mevcut sinyallerin özetidir.</p>
+          ${st.reasons.length ? '<div class="stance-list">' + st.reasons.map(r => `<div>✅ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
+          ${st.counter_points.length ? '<div class="stance-list">' + st.counter_points.map(r => `<div>⚠️ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
+        </div>
+      `;
+    }
 
     // Teknik sinyaller
     html += '<div class="cards">';
@@ -114,6 +148,39 @@ async function loadDetail() {
   } catch (e) {
     el.innerHTML = '<p class="muted">Hisse detayı yüklenemedi.</p>';
   }
+}
+
+async function submitAddToPortfolio(ev) {
+  ev.preventDefault();
+  const status = document.getElementById('pf-status');
+  if (!INSTRUMENT_ID) {
+    status.textContent = 'Bu hisse henüz izleme listenizde değil, önce "Hisseler" sayfasından ekleyin.';
+    return false;
+  }
+  const payload = {
+    instrument_id: INSTRUMENT_ID,
+    asset_class: 'bist',
+    quantity: parseFloat(document.getElementById('pf-quantity').value),
+    price: parseFloat(document.getElementById('pf-price').value),
+    currency: 'TRY',
+  };
+  status.textContent = 'Kaydediliyor…';
+  try {
+    const res = await fetch('/api/portfolio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      status.innerHTML = `${escapeHtml(data.detail || 'Hata')} <a href="/portfolio">Portföye git</a>`;
+      return false;
+    }
+    status.innerHTML = `Portföye eklendi. <a href="/portfolio">Portföyü görüntüle</a>`;
+  } catch (e) {
+    status.textContent = 'Kaydetme sırasında hata oluştu.';
+  }
+  return false;
 }
 
 loadDetail();

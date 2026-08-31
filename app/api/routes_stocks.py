@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.analysis.indicators import compute_signals
+from app.analysis.stock_stance import compute_stance
 from app.db import engine
 from app.ingestion import market_borsapy
 from app.models import AssetClass, Instrument
@@ -114,6 +115,7 @@ def stock_detail(symbol: str):
     with Session(engine) as session:
         instrument = session.exec(select(Instrument).where(Instrument.symbol == symbol)).first()
         signals = None
+        stance = None
         if instrument is not None:
             sig = compute_signals(session, instrument)
             signals = {
@@ -127,6 +129,13 @@ def stock_detail(symbol: str):
                 "macd_cross": sig.macd_cross,
                 "atr_pct": sig.atr_pct,
             }
+            st = compute_stance(sig)
+            stance = {
+                "outlook": st.outlook,
+                "outlook_label": st.outlook_label,
+                "reasons": st.reasons,
+                "counter_points": st.counter_points,
+            }
 
     fundamentals = market_borsapy.fetch_fundamentals(symbol)
     news = market_borsapy.fetch_company_news(symbol, limit=15)
@@ -134,8 +143,10 @@ def stock_detail(symbol: str):
     return {
         "symbol": symbol,
         "name": instrument.name if instrument else symbol,
+        "instrument_id": instrument.id if instrument else None,
         "watched": instrument is not None and instrument.active,
         "signals": signals,
+        "stance": stance,
         "fundamentals": fundamentals,
         "news": news,
     }

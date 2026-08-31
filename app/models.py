@@ -93,7 +93,12 @@ class EventCluster(SQLModel, table=True):
 
 
 class PortfolioPosition(SQLModel, table=True):
-    """Kullanıcının portföy pozisyonu."""
+    """Kullanıcının portföy pozisyonu.
+
+    quantity/avg_cost, Transaction kayıtlarından otomatik hesaplanır (bkz.
+    app/api/routes_portfolio.py — recompute_position_from_transactions). Elle
+    değiştirilmemeli; API artık pozisyon güncellemesini BUY/SELL işlemi ekleyerek
+    yapıyor (Faz 1d'deki doğrudan PATCH miktar/maliyet akışının yerini aldı)."""
 
     id: int | None = Field(default=None, primary_key=True)
     instrument_id: int | None = Field(default=None, foreign_key="instrument.id")
@@ -103,6 +108,27 @@ class PortfolioPosition(SQLModel, table=True):
     avg_cost: float
     currency: str = "TRY"
     opened_at: datetime | None = None
+    notes: str = ""
+
+
+class TransactionType(str, Enum):
+    BUY = "buy"
+    SELL = "sell"
+
+
+class Transaction(SQLModel, table=True):
+    """Bir pozisyona ait tekil alım/satım kaydı — gerçek bir işlem defteri.
+
+    PortfolioPosition.quantity/avg_cost bu kayıtlardan hesaplanır (ağırlıklı
+    ortalama maliyet yöntemi — satışlar maliyeti değiştirmez, yalnızca miktarı
+    azaltır ve realized_pnl üretir)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    position_id: int = Field(foreign_key="portfolioposition.id", index=True)
+    type: TransactionType
+    quantity: float
+    price: float  # birim başına işlem fiyatı
+    executed_at: datetime = Field(default_factory=datetime.utcnow)
     notes: str = ""
 
 

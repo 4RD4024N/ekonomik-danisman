@@ -1,4 +1,11 @@
-"""Portföy modülü (Faz 1d) — pozisyon CRUD + güncel fiyatla değerleme.
+"""Portföy modülü — işlem tabanlı (Transaction) pozisyon yönetimi + güncel fiyatla değerleme.
+
+Faz 1d'de pozisyonlar doğrudan miktar/maliyet girilerek oluşturuluyordu (PATCH ile
+düzenleniyordu). Bu artık gerçek bir işlem defterine dönüştürüldü: her pozisyon bir
+veya daha fazla BUY/SELL Transaction kaydından oluşur; quantity/avg_cost bu kayıtlardan
+ağırlıklı ortalama maliyet yöntemiyle otomatik hesaplanır (recompute_position_from_
+transactions). Kullanıcı miktarı elle değiştirmez — "500 TL'ye 10 lot aldım" gibi bir
+işlem ekler, sistem geri kalanını hesaplar.
 
 Tüm portföy verisi yalnızca localde SQLite'ta tutulur (PLAN.md § 5.4 Gizlilik).
 Değerleme, Price tablosundaki en son kapanışı kullanır — güncel olması için önce
@@ -14,26 +21,67 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.db import engine
-from app.models import AssetClass, Instrument, PortfolioPosition, Price
+from app.models import AssetClass, Instrument, PortfolioPosition, Price, Transaction, TransactionType
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/portfolio")
 
 
-class PositionCreate(BaseModel):
+class PositionOpen(BaseModel):
+    """Yeni bir pozisyon açar — ilk BUY işlemiyle birlikte."""
+
     instrument_id: int | None = None
     manual_label: str = ""
     asset_class: AssetClass
     quantity: float
-    avg_cost: float
+    price: float
     currency: str = "TRY"
     notes: str = ""
 
 
-class PositionUpdate(BaseModel):
-    quantity: float | None = None
-    avg_cost: float | None = None
-    notes: str | None = None
+class TransactionCreate(BaseModel):
+    type: TransactionType
+    quantity: float
+    price: float
+    notes: str = ""
+
+
+def recompute_position_from_transactions(session: Session, position_id: int) -> PortfolioPosition | None:
+    """Bir pozisyonun quantity/avg_cost alanlarını, işlem geçmişinden ağırlıklı
+    ortalama maliyet yöntemiyle yeniden hesaplar.
+
+    Yöntem: BUY işlemleri mevcut maliyet havuzuna eklenir (miktar + toplam maliyet
+    ağırlıklı ortalanır), SELL işlemleri yalnızca miktarı azaltır — avg_cost'u
+    DEĞİŞTİRMEZ (standart "ortalama maliyet" muhasebesi; realized P&L ayrı hesaplanabilir
+    ama bu ilk sürümde saklanmıyor, yalnızca kalan pozisyonun unrealized P&L'i gösterilir).
+    """
+    pos = session.get(PortfolioPosition, position_id)
+    if pos is None:
+        return None
+
+    txs = session.exec(
+        select(Transaction).where(Transaction.position_id == position_id).order_by(Transaction.executed_at.asc())
+    ).all()
+
+    qty = 0.0
+    total_cost = 0.0
+    for tx in txs:
+        if tx.type == TransactionType.BUY:
+            total_cost += tx.quantity * tx.price
+            qty += tx.quantity
+        else:  # SELL
+            if qty > 0:
+                avg = total_cost / qty
+                sell_qty = min(tx.quantity, qty)
+                total_cost -= avg * sell_qty
+                qty -= sell_qty
+
+    pos.quantity = qty
+    pos.avg_cost = (total_cost / qty) if qty > 0 else 0.0
+    session.add(pos)
+    session.commit()
+    session.refresh(pos)
+    return pos
 
 
 def _latest_close(session: Session, instrument_id: int) -> float | None:
@@ -80,7 +128,9 @@ def _serialize_position(session: Session, pos: PortfolioPosition) -> dict:
 @router.get("")
 def list_positions():
     with Session(engine) as session:
-        positions = session.exec(select(PortfolioPosition)).all()
+        # Miktarı 0'a düşmüş (tamamen satılmış) pozisyonlar listede gösterilmez
+        # ama silinmez — geçmişleri Transaction tablosunda kalır.
+        positions = session.exec(select(PortfolioPosition).where(PortfolioPosition.quantity > 0)).all()
         items = [_serialize_position(session, p) for p in positions]
 
     total_cost = sum(i["cost_basis"] for i in items)
@@ -106,13 +156,16 @@ def list_positions():
 
 
 @router.post("")
-def create_position(payload: PositionCreate):
+def open_position(payload: PositionOpen):
+    """Yeni bir pozisyon açar — bu, aynı zamanda ilk BUY işlemini de oluşturur.
+    Aynı instrument_id için zaten açık bir pozisyon varsa, yeni pozisyon açmak yerine
+    o pozisyona BUY işlemi eklemesi için 409 döner (kullanıcı /transaction'ı kullanmalı)."""
     if payload.instrument_id is None and not payload.manual_label.strip():
         raise HTTPException(400, "instrument_id veya manual_label alanlarından biri zorunludur")
     if payload.quantity <= 0:
         raise HTTPException(400, "quantity 0'dan büyük olmalı")
-    if payload.avg_cost < 0:
-        raise HTTPException(400, "avg_cost negatif olamaz")
+    if payload.price < 0:
+        raise HTTPException(400, "price negatif olamaz")
 
     with Session(engine) as session:
         if payload.instrument_id is not None:
@@ -120,53 +173,125 @@ def create_position(payload: PositionCreate):
             if instrument is None:
                 raise HTTPException(404, "instrument_id bulunamadı")
 
+            existing = session.exec(
+                select(PortfolioPosition).where(
+                    PortfolioPosition.instrument_id == payload.instrument_id,
+                    PortfolioPosition.quantity > 0,
+                )
+            ).first()
+            if existing is not None:
+                raise HTTPException(
+                    409,
+                    f"Bu enstrüman için zaten açık bir pozisyon var (id={existing.id}). "
+                    "Miktar eklemek için /api/portfolio/{position_id}/transaction kullanın.",
+                )
+
         pos = PortfolioPosition(
             instrument_id=payload.instrument_id,
             manual_label=payload.manual_label.strip(),
             asset_class=payload.asset_class,
-            quantity=payload.quantity,
-            avg_cost=payload.avg_cost,
+            quantity=0,
+            avg_cost=0,
             currency=payload.currency,
             notes=payload.notes,
         )
         session.add(pos)
         session.commit()
         session.refresh(pos)
+
+        session.add(
+            Transaction(
+                position_id=pos.id,
+                type=TransactionType.BUY,
+                quantity=payload.quantity,
+                price=payload.price,
+            )
+        )
+        session.commit()
+
+        recompute_position_from_transactions(session, pos.id)
+        session.refresh(pos)
         result = _serialize_position(session, pos)
-    log.info("portfolio.position_created", id=result["id"], label=result["label"])
+
+    log.info("portfolio.position_opened", id=result["id"], label=result["label"])
     return result
 
 
-@router.patch("/{position_id}")
-def update_position(position_id: int, payload: PositionUpdate):
+@router.post("/{position_id}/transaction")
+def add_transaction(position_id: int, payload: TransactionCreate):
+    """Mevcut bir pozisyona alım (BUY) veya satım (SELL) işlemi ekler; pozisyonun
+    quantity/avg_cost'u otomatik yeniden hesaplanır."""
+    if payload.quantity <= 0:
+        raise HTTPException(400, "quantity 0'dan büyük olmalı")
+    if payload.price < 0:
+        raise HTTPException(400, "price negatif olamaz")
+
     with Session(engine) as session:
         pos = session.get(PortfolioPosition, position_id)
         if pos is None:
             raise HTTPException(404, "Pozisyon bulunamadı")
-        if payload.quantity is not None:
-            if payload.quantity <= 0:
-                raise HTTPException(400, "quantity 0'dan büyük olmalı")
-            pos.quantity = payload.quantity
-        if payload.avg_cost is not None:
-            if payload.avg_cost < 0:
-                raise HTTPException(400, "avg_cost negatif olamaz")
-            pos.avg_cost = payload.avg_cost
-        if payload.notes is not None:
-            pos.notes = payload.notes
-        session.add(pos)
+
+        if payload.type == TransactionType.SELL:
+            current = recompute_position_from_transactions(session, position_id)
+            if current is not None and payload.quantity > current.quantity + 1e-9:
+                raise HTTPException(
+                    400,
+                    f"Satış miktarı ({payload.quantity}) mevcut miktardan ({current.quantity}) fazla olamaz.",
+                )
+
+        session.add(
+            Transaction(
+                position_id=position_id,
+                type=payload.type,
+                quantity=payload.quantity,
+                price=payload.price,
+                notes=payload.notes,
+            )
+        )
         session.commit()
-        session.refresh(pos)
-        result = _serialize_position(session, pos)
-    log.info("portfolio.position_updated", id=position_id)
+
+        updated = recompute_position_from_transactions(session, position_id)
+        result = _serialize_position(session, updated)
+
+    log.info("portfolio.transaction_added", position_id=position_id, type=payload.type, quantity=payload.quantity)
     return result
+
+
+@router.get("/{position_id}/transactions")
+def list_transactions(position_id: int):
+    with Session(engine) as session:
+        pos = session.get(PortfolioPosition, position_id)
+        if pos is None:
+            raise HTTPException(404, "Pozisyon bulunamadı")
+        txs = session.exec(
+            select(Transaction).where(Transaction.position_id == position_id).order_by(Transaction.executed_at.desc())
+        ).all()
+        return {
+            "items": [
+                {
+                    "id": t.id,
+                    "type": t.type,
+                    "quantity": t.quantity,
+                    "price": t.price,
+                    "executed_at": t.executed_at.isoformat(),
+                    "notes": t.notes,
+                }
+                for t in txs
+            ]
+        }
 
 
 @router.delete("/{position_id}")
 def delete_position(position_id: int):
+    """Pozisyonu ve tüm işlem geçmişini kalıcı olarak siler (portföyden tamamen
+    çıkarmak için — kısmi satış için /transaction ile SELL işlemi ekleyin)."""
     with Session(engine) as session:
         pos = session.get(PortfolioPosition, position_id)
         if pos is None:
             raise HTTPException(404, "Pozisyon bulunamadı")
+        txs = session.exec(select(Transaction).where(Transaction.position_id == position_id)).all()
+        for tx in txs:
+            session.delete(tx)
         session.delete(pos)
         session.commit()
     log.info("portfolio.position_deleted", id=position_id)
