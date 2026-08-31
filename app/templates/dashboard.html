@@ -6,42 +6,45 @@
   amaçlıdır.
 </section>
 
-<section>
-  <div class="panel-header">
-    <h1>Panel</h1>
-    <button id="ingest-btn" onclick="runIngest()">🔄 Şimdi Veri Çek</button>
-  </div>
-  <p id="ingest-status" class="muted"></p>
+<div class="page-header">
+  <h1>Panel</h1>
+  <button id="ingest-btn" class="btn btn-primary" onclick="runIngest()">🔄 Şimdi Veri Çek</button>
+</div>
+<p id="ingest-status" class="status-line"></p>
 
-  <h2>Piyasa Özeti</h2>
-  <div id="market-cards" class="cards">
-    <p class="muted">Yükleniyor…</p>
-  </div>
+<h2>Genel Bakış</h2>
+<div class="cards">
+  <a href="/portfolio" class="card card-link">
+    <h3>Portföy</h3>
+    <div id="portfolio-summary-mini"><p class="muted small">Yükleniyor…</p></div>
+  </a>
+  <a href="/analysis" class="card card-link">
+    <h3>Son Analiz</h3>
+    <div id="analysis-summary-mini"><p class="muted small">Yükleniyor…</p></div>
+  </a>
+</div>
 
-  <h2>Makro Göstergeler</h2>
-  <div id="macro-cards" class="cards">
-    <p class="muted">Yükleniyor…</p>
-  </div>
+<h2>Piyasa Özeti</h2>
+<div id="market-cards-main" class="cards">
+  <p class="muted">Yükleniyor…</p>
+</div>
+<button id="toggle-all-markets" class="section-toggle" class="hidden" onclick="toggleAllMarkets()">Tüm enstrümanları göster</button>
+<div id="market-cards-rest" class="cards mt-4 hidden"></div>
 
-  <h2>Son Haberler</h2>
-  <div id="news-list" class="news-list">
-    <p class="muted">Yükleniyor…</p>
-  </div>
+<h2>Makro Göstergeler</h2>
+<div id="macro-cards" class="cards">
+  <p class="muted">Yükleniyor…</p>
+</div>
 
-  <h2>Özet</h2>
-  <div class="cards">
-    <a href="/portfolio" class="card card-link">
-      <h3>Portföy</h3>
-      <div id="portfolio-summary-mini"><p class="muted small">Yükleniyor…</p></div>
-    </a>
-    <a href="/analysis" class="card card-link">
-      <h3>Son Analiz</h3>
-      <div id="analysis-summary-mini"><p class="muted small">Yükleniyor…</p></div>
-    </a>
-  </div>
-</section>
+<h2>Son Haberler</h2>
+<div id="news-list" class="news-list">
+  <p class="muted">Yükleniyor…</p>
+</div>
 
 <script>
+// Panelde öne çıkarılacak enstrümanlar — geri kalanı "Tüm enstrümanları göster" ile açılır.
+const FEATURED_SYMBOLS = ["XU100.IS", "USDTRY=X", "GC=F", "^GSPC", "BTC-USD", "DX-Y.NYB"];
+
 function fmtChange(pct) {
   if (pct === null || pct === undefined) return '<span class="muted">—</span>';
   const cls = pct > 0 ? 'pos' : (pct < 0 ? 'neg' : 'flat');
@@ -55,27 +58,52 @@ function escapeHtml(s) {
   return div.innerHTML;
 }
 
+function marketCardHtml(i) {
+  return `
+    <div class="card">
+      <h3>${escapeHtml(i.name)}</h3>
+      <div class="price-row">
+        <span class="price">${i.last_close !== null ? i.last_close.toLocaleString('tr-TR', {maximumFractionDigits: 4}) : '—'}</span>
+        ${fmtChange(i.change_pct)}
+      </div>
+      <p class="muted small">${i.symbol} · ${i.currency}${i.as_of ? ' · ' + i.as_of.slice(0,10) : ' · veri yok'}</p>
+    </div>
+  `;
+}
+
+let allMarketsExpanded = false;
+
+function toggleAllMarkets() {
+  allMarketsExpanded = !allMarketsExpanded;
+  document.getElementById('market-cards-rest').classList.toggle('hidden', !allMarketsExpanded);
+  document.getElementById('toggle-all-markets').textContent = allMarketsExpanded ? 'Daha az göster' : 'Tüm enstrümanları göster';
+}
+
 async function loadMarketSummary() {
-  const el = document.getElementById('market-cards');
+  const mainEl = document.getElementById('market-cards-main');
+  const restEl = document.getElementById('market-cards-rest');
+  const toggleBtn = document.getElementById('toggle-all-markets');
   try {
     const res = await fetch('/api/dashboard/market-summary');
     const data = await res.json();
     if (!data.instruments.length) {
-      el.innerHTML = '<p class="muted">Enstrüman bulunamadı.</p>';
+      mainEl.innerHTML = '<p class="muted">Enstrüman bulunamadı.</p>';
       return;
     }
-    el.innerHTML = data.instruments.map(i => `
-      <div class="card">
-        <h3>${i.name}</h3>
-        <div class="price-row">
-          <span class="price">${i.last_close !== null ? i.last_close.toLocaleString('tr-TR', {maximumFractionDigits: 4}) : '—'}</span>
-          ${fmtChange(i.change_pct)}
-        </div>
-        <p class="muted small">${i.symbol} · ${i.currency}${i.as_of ? ' · ' + i.as_of.slice(0,10) : ' · veri yok'}</p>
-      </div>
-    `).join('');
+    const featured = data.instruments.filter(i => FEATURED_SYMBOLS.includes(i.symbol));
+    const rest = data.instruments.filter(i => !FEATURED_SYMBOLS.includes(i.symbol));
+    // Öne çıkanlar tanımlı sembol listesinde yoksa (ör. kullanıcı hiç eklemediyse) ilk 6'yı göster
+    const main = featured.length ? featured : data.instruments.slice(0, 6);
+    const remainder = featured.length ? rest : data.instruments.slice(6);
+
+    mainEl.innerHTML = main.map(marketCardHtml).join('');
+    if (remainder.length) {
+      restEl.innerHTML = remainder.map(marketCardHtml).join('');
+      toggleBtn.classList.remove('hidden');
+      toggleBtn.textContent = `Tüm enstrümanları göster (+${remainder.length})`;
+    }
   } catch (e) {
-    el.innerHTML = '<p class="muted">Piyasa verisi yüklenemedi.</p>';
+    mainEl.innerHTML = '<p class="muted">Piyasa verisi yüklenemedi.</p>';
   }
 }
 
@@ -90,7 +118,7 @@ async function loadMacroSummary() {
     }
     el.innerHTML = data.series.map(s => `
       <div class="card">
-        <h3>${s.name}</h3>
+        <h3>${escapeHtml(s.name)}</h3>
         <div class="price-row">
           <span class="price">${s.last_value !== null ? s.last_value.toLocaleString('tr-TR', {maximumFractionDigits: 4}) : '—'}</span>
         </div>
@@ -116,7 +144,7 @@ function timeAgo(isoString) {
 async function loadNews() {
   const el = document.getElementById('news-list');
   try {
-    const res = await fetch('/api/news?limit=30');
+    const res = await fetch('/api/news?limit=15');
     const data = await res.json();
     if (!data.items.length) {
       el.innerHTML = '<p class="muted">Henüz haber çekilmedi. "Şimdi Veri Çek" ile başlatabilirsiniz.</p>';

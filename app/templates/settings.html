@@ -1,34 +1,34 @@
 {% extends "base.html" %}
 {% block title %}Ayarlar — Ekonomik Danışman{% endblock %}
 {% block content %}
-<section>
-  <h1>Ayarlar</h1>
+<h1>Ayarlar</h1>
 
-  <div class="card" style="max-width:480px">
-    <h3>Veri Çekme Zamanlaması</h3>
-    <p class="muted small">
-      Günlük otomatik brifing saati ve (opsiyonel) sık aralıklı güncelleme.
-      Değişiklikler anında etkin olur.
-    </p>
+<div class="card card-form">
+  <h3>Veri Çekme Zamanlaması</h3>
+  <p class="muted small">
+    Günlük otomatik brifing saati ve (opsiyonel) sık aralıklı güncelleme.
+    Değişiklikler anında etkin olur.
+  </p>
 
-    <label class="field-label">Günlük brifing saati</label>
-    <input type="time" id="daily-time" />
+  <label class="field-label">Günlük brifing saati</label>
+  <input type="time" id="daily-time" />
 
-    <label class="field-label">Aralıklı güncelleme (dakika, 0 = kapalı)</label>
-    <input type="number" id="interval-minutes" min="0" step="5" />
+  <label class="field-label">Aralıklı güncelleme (dakika, 0 = kapalı)</label>
+  <input type="number" id="interval-minutes" min="0" step="5" />
 
-    <button onclick="saveSchedule()">Kaydet</button>
-    <p id="schedule-status" class="muted small"></p>
+  <div class="form-actions">
+    <button class="btn btn-primary" onclick="saveSchedule()">Kaydet</button>
   </div>
+  <p id="schedule-status" class="status-line"></p>
+</div>
 
-  <div class="card" style="max-width:480px; margin-top:16px">
-    <h3>API Anahtarları</h3>
-    <p class="muted small">
-      API anahtarları güvenlik nedeniyle bu sayfadan değil, proje klasöründeki
-      <code>.env</code> dosyasından girilir. Bkz. <code>.env.example</code>.
-    </p>
-  </div>
-</section>
+<div class="card card-form mt-4">
+  <h3>API Anahtarları</h3>
+  <p class="muted small">
+    API anahtarları güvenlik nedeniyle bu sayfadan değil, proje klasöründeki
+    <code>.env</code> dosyasından girilir. Bkz. <code>.env.example</code>.
+  </p>
+</div>
 
 <script>
 async function loadSchedule() {

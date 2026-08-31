@@ -10,12 +10,12 @@
   <header class="topbar">
     <div class="brand">📊 Ekonomik Danışman <span class="badge">yerel</span></div>
     <nav>
-      <a href="/">Panel</a>
-      <a href="/stocks">Hisseler</a>
-      <a href="/portfolio">Portföy</a>
-      <a href="/analysis">Analiz</a>
-      <a href="/backtest">Backtest</a>
-      <a href="/settings">Ayarlar</a>
+      <a href="/" data-nav="/">Panel</a>
+      <a href="/stocks" data-nav="/stocks">Hisseler</a>
+      <a href="/portfolio" data-nav="/portfolio">Portföy</a>
+      <a href="/analysis" data-nav="/analysis">Analiz</a>
+      <a href="/backtest" data-nav="/backtest">Backtest</a>
+      <a href="/settings" data-nav="/settings">Ayarlar</a>
     </nav>
   </header>
 
@@ -28,5 +28,21 @@
     amaçlıdır; tüm yatırım kararlarının sorumluluğu kullanıcıya aittir.
     <a href="/disclaimer">Tam metni oku</a>.
   </footer>
+
+  <script>
+    // Aktif sayfayı nav'da işaretle (tam eşleşme veya /stocks/{symbol} gibi alt yollar için prefix eşleşmesi).
+    (function () {
+      const path = window.location.pathname;
+      const links = document.querySelectorAll('nav a[data-nav]');
+      let best = null;
+      links.forEach(a => {
+        const target = a.getAttribute('data-nav');
+        if (target === '/' ? path === '/' : path.startsWith(target)) {
+          if (!best || target.length > best.getAttribute('data-nav').length) best = a;
+        }
+      });
+      if (best) best.classList.add('active');
+    })();
+  </script>
 </body>
 </html>

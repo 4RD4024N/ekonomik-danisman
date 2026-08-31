@@ -8,30 +8,24 @@
   gelecek performansın göstergesi değildir</strong>.
 </section>
 
-<section>
-  <div class="panel-header">
-    <h1>Backtest</h1>
-    <button id="run-btn" onclick="runBacktest()">▶️ Backtest Çalıştır</button>
-  </div>
-  <p class="muted small">
-    Her sinyal (RSI aşırı alım/satım, MACD kesişimi, golden/death cross, trend başlangıcı)
-    izlenen enstrümanların geçmiş fiyat verisinde tetiklendiği her anı bulur ve 5/10/20 gün
-    sonraki getiriyi ölçer. Başarı oranı = getirinin pozitif çıktığı örneklerin yüzdesi.
-    En az 5 örnek olmayan sonuçlar "yetersiz veri" gösterilir.
-  </p>
-  <p id="run-status" class="muted small"></p>
+<div class="page-header">
+  <h1>Backtest</h1>
+  <button id="run-btn" class="btn btn-primary" onclick="runBacktest()">▶️ Backtest Çalıştır</button>
+</div>
+<p class="page-subtitle">
+  Her sinyal (RSI aşırı alım/satım, MACD kesişimi, golden/death cross, trend başlangıcı)
+  izlenen enstrümanların geçmiş fiyat verisinde tetiklendiği her anı bulur ve 5/10/20 gün
+  sonraki getiriyi ölçer. Başarı oranı = getirinin pozitif çıktığı örneklerin yüzdesi.
+  En az 5 örnek olmayan sonuçlar "yetersiz veri" gösterilir.
+</p>
+<p id="run-status" class="status-line"></p>
 
-  <div id="aggregate-section">
-    <h2>Genel Özet (Tüm Enstrümanlar Birleşik)</h2>
-    <div id="aggregate-table" class="table-wrap"><p class="muted">Henüz çalıştırılmadı.</p></div>
-  </div>
+<h2>Genel Özet (Tüm Enstrümanlar Birleşik)</h2>
+<div id="aggregate-table"><div class="table-empty">Henüz çalıştırılmadı.</div></div>
 
-  <div id="per-instrument-section" style="margin-top:28px;">
-    <h2>Enstrüman Bazında Detay</h2>
-    <div id="instrument-picker"></div>
-    <div id="instrument-table" class="table-wrap"></div>
-  </div>
-</section>
+<h2>Enstrüman Bazında Detay</h2>
+<div id="instrument-picker"></div>
+<div id="instrument-table" class="mt-3"></div>
 
 <script>
 let LAST_RESULT = null;
@@ -52,7 +46,7 @@ function fmtWinRate(v) {
 function renderAggregateTable(aggregate) {
   const el = document.getElementById('aggregate-table');
   if (!aggregate.length) {
-    el.innerHTML = '<p class="muted">Yeterli örnek bulunamadı — daha fazla geçmiş fiyat verisi gerekebilir ("Panel"den Şimdi Veri Çek ile birikimi artırabilirsiniz).</p>';
+    el.innerHTML = '<div class="table-empty">Yeterli örnek bulunamadı — daha fazla geçmiş fiyat verisi gerekebilir ("Panel"den Şimdi Veri Çek ile birikimi artırabilirsiniz).</div>';
     return;
   }
   // Sinyal bazında grupla, her sinyal için 3 ufuk (5/10/20 gün) yan yana
@@ -62,7 +56,7 @@ function renderAggregateTable(aggregate) {
     bySignal[row.signal_name].byHorizon[row.horizon_days] = row;
   }
   const horizons = [5, 10, 20];
-  let html = '<table><thead><tr><th>Sinyal</th>';
+  let html = '<div class="table-wrap"><table><thead><tr><th>Sinyal</th>';
   for (const h of horizons) html += `<th>${h} gün — Başarı Oranı</th><th>${h} gün — Ort. Getiri</th><th>${h} gün — Örnek</th>`;
   html += '</tr></thead><tbody>';
   for (const key of Object.keys(bySignal)) {
@@ -78,7 +72,7 @@ function renderAggregateTable(aggregate) {
     }
     html += '</tr>';
   }
-  html += '</tbody></table>';
+  html += '</tbody></table></div>';
   el.innerHTML = html;
 }
 
@@ -87,7 +81,7 @@ function renderInstrumentPicker(instruments) {
   if (!instruments.length) { el.innerHTML = ''; return; }
   el.innerHTML = `
     <label class="field-label">Enstrüman seç</label>
-    <select id="instrument-select" onchange="renderInstrumentDetail(this.value)" style="max-width:320px;">
+    <select id="instrument-select" onchange="renderInstrumentDetail(this.value)" class="select-inline">
       ${instruments.map((i, idx) => `<option value="${idx}">${i.name} (${i.symbol}) — ${i.total_price_points} gün veri</option>`).join('')}
     </select>
   `;
@@ -100,7 +94,7 @@ function renderInstrumentDetail(idx) {
   if (!inst) { el.innerHTML = ''; return; }
 
   const horizons = [5, 10, 20];
-  let html = '<table><thead><tr><th>Sinyal</th>';
+  let html = '<div class="table-wrap"><table><thead><tr><th>Sinyal</th>';
   for (const h of horizons) html += `<th>${h}g Başarı</th><th>${h}g Ort. Getiri</th><th>${h}g N</th>`;
   html += '</tr></thead><tbody>';
   for (const sig of inst.signals) {
@@ -115,7 +109,7 @@ function renderInstrumentDetail(idx) {
     }
     html += '</tr>';
   }
-  html += '</tbody></table>';
+  html += '</tbody></table></div>';
   el.innerHTML = html;
 }
 

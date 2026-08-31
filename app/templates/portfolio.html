@@ -8,68 +8,66 @@
   localde tutulur; hiçbir dış servise gönderilmez.
 </section>
 
-<section>
-  <div class="panel-header">
-    <h1>Portföy</h1>
-    <button onclick="toggleOpenForm()">＋ Yeni Pozisyon</button>
+<div class="page-header">
+  <h1>Portföy</h1>
+  <button class="btn btn-primary" onclick="toggleOpenForm()">＋ Yeni Pozisyon</button>
+</div>
+
+<div id="summary-cards" class="cards"></div>
+
+<div id="chart-wrap" class="card card-form mt-4 hidden">
+  <h3>Varlık Sınıfı Dağılımı</h3>
+  <canvas id="allocation-chart" width="360" height="240"></canvas>
+</div>
+
+<form id="open-form" class="card card-form mt-4 hidden" onsubmit="return submitOpenPosition(event)">
+  <h3>Yeni Pozisyon Aç (ilk alım)</h3>
+
+  <label class="field-label">Enstrüman (izlenen listeden, opsiyonel)</label>
+  <select id="f-instrument"><option value="">— Seçilmedi (serbest isim kullan) —</option></select>
+
+  <label class="field-label">Serbest isim (enstrüman seçilmediyse)</label>
+  <input type="text" id="f-label" placeholder="ör. Mevduat hesabı, özel bir hisse..." />
+
+  <label class="field-label">Varlık sınıfı</label>
+  <select id="f-asset-class">
+    <option value="bist">BIST / Türk hisseleri</option>
+    <option value="fx">Döviz</option>
+    <option value="commodity">Emtia / Kıymetli maden</option>
+    <option value="global_equity">Global hisse / Endeks</option>
+    <option value="crypto">Kripto</option>
+    <option value="rate_bond">Faiz / Tahvil</option>
+  </select>
+
+  <label class="field-label">Alınan miktar</label>
+  <input type="number" id="f-quantity" step="any" min="0" required />
+
+  <label class="field-label">Alım fiyatı (birim başına)</label>
+  <input type="number" id="f-price" step="any" min="0" required />
+
+  <label class="field-label">Para birimi</label>
+  <select id="f-currency">
+    <option value="TRY">TRY</option>
+    <option value="USD">USD</option>
+    <option value="EUR">EUR</option>
+  </select>
+
+  <label class="field-label">Not (opsiyonel)</label>
+  <input type="text" id="f-notes" />
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">Kaydet</button>
+    <button type="button" class="btn btn-secondary" onclick="toggleOpenForm()">Vazgeç</button>
   </div>
+  <p id="open-form-status" class="status-line"></p>
+</form>
 
-  <div id="summary-cards" class="cards"></div>
-
-  <div id="chart-wrap" class="card" style="max-width:420px; margin-top:16px; display:none;">
-    <h3>Varlık Sınıfı Dağılımı</h3>
-    <canvas id="allocation-chart" width="360" height="240"></canvas>
-  </div>
-
-  <form id="open-form" class="card" style="max-width:520px; margin-top:16px; display:none;" onsubmit="return submitOpenPosition(event)">
-    <h3>Yeni Pozisyon Aç (ilk alım)</h3>
-
-    <label class="field-label">Enstrüman (izlenen listeden, opsiyonel)</label>
-    <select id="f-instrument"><option value="">— Seçilmedi (serbest isim kullan) —</option></select>
-
-    <label class="field-label">Serbest isim (enstrüman seçilmediyse)</label>
-    <input type="text" id="f-label" placeholder="ör. Mevduat hesabı, özel bir hisse..." />
-
-    <label class="field-label">Varlık sınıfı</label>
-    <select id="f-asset-class">
-      <option value="bist">BIST / Türk hisseleri</option>
-      <option value="fx">Döviz</option>
-      <option value="commodity">Emtia / Kıymetli maden</option>
-      <option value="global_equity">Global hisse / Endeks</option>
-      <option value="crypto">Kripto</option>
-      <option value="rate_bond">Faiz / Tahvil</option>
-    </select>
-
-    <label class="field-label">Alınan miktar</label>
-    <input type="number" id="f-quantity" step="any" min="0" required />
-
-    <label class="field-label">Alım fiyatı (birim başına)</label>
-    <input type="number" id="f-price" step="any" min="0" required />
-
-    <label class="field-label">Para birimi</label>
-    <select id="f-currency">
-      <option value="TRY">TRY</option>
-      <option value="USD">USD</option>
-      <option value="EUR">EUR</option>
-    </select>
-
-    <label class="field-label">Not (opsiyonel)</label>
-    <input type="text" id="f-notes" />
-
-    <div style="display:flex; gap:10px; margin-top:16px;">
-      <button type="submit">Kaydet</button>
-      <button type="button" onclick="toggleOpenForm()" style="background:transparent;border:1px solid var(--border);">Vazgeç</button>
-    </div>
-    <p id="open-form-status" class="muted small"></p>
-  </form>
-
-  <div id="positions-table-wrap" class="table-wrap" style="margin-top:20px;">
-    <p class="muted">Yükleniyor…</p>
-  </div>
-</section>
+<div id="positions-table-wrap" class="mt-5">
+  <p class="muted">Yükleniyor…</p>
+</div>
 
 <!-- İşlem ekle (BUY/SELL) modalı -->
-<div id="tx-modal" class="modal-overlay" style="display:none;" onclick="if(event.target===this) closeTxModal()">
+<div id="tx-modal" class="modal-overlay hidden" onclick="if(event.target===this) closeTxModal()">
   <div class="modal-box">
     <h3 id="tx-modal-title">İşlem Ekle</h3>
     <form onsubmit="return submitTransaction(event)">
@@ -85,11 +83,11 @@
       <input type="number" id="tx-price" step="any" min="0" required />
       <label class="field-label">Not (opsiyonel)</label>
       <input type="text" id="tx-notes" />
-      <div style="display:flex; gap:10px; margin-top:16px;">
-        <button type="submit">Kaydet</button>
-        <button type="button" onclick="closeTxModal()" style="background:transparent;border:1px solid var(--border);">Vazgeç</button>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Kaydet</button>
+        <button type="button" class="btn btn-secondary" onclick="closeTxModal()">Vazgeç</button>
       </div>
-      <p id="tx-modal-status" class="muted small"></p>
+      <p id="tx-modal-status" class="status-line"></p>
     </form>
     <div id="tx-history"></div>
   </div>
@@ -108,8 +106,7 @@ function escapeHtml(s) {
 }
 
 function toggleOpenForm() {
-  const form = document.getElementById('open-form');
-  form.style.display = form.style.display === 'none' ? 'block' : 'none';
+  document.getElementById('open-form').classList.toggle('hidden');
 }
 
 async function loadInstrumentPicker() {
@@ -176,11 +173,12 @@ async function loadPositions() {
     renderChart(s.by_asset_class);
 
     if (!data.items.length) {
-      wrap.innerHTML = '<p class="muted">Henüz pozisyon eklenmedi. "＋ Yeni Pozisyon" ile başlayın.</p>';
+      wrap.innerHTML = '<div class="table-empty">Henüz pozisyon eklenmedi. "＋ Yeni Pozisyon" ile başlayın.</div>';
       return;
     }
 
     wrap.innerHTML = `
+      <div class="table-wrap">
       <table>
         <thead><tr>
           <th>Pozisyon</th><th>Sınıf</th><th>Miktar</th><th>Ort. Maliyet</th>
@@ -196,14 +194,15 @@ async function loadPositions() {
               <td>${i.last_price !== null ? fmtMoney(i.last_price, i.currency) : '<span class="muted">—</span>'}</td>
               <td>${fmtMoney(i.market_value, 'TRY')}</td>
               <td>${fmtPnl(i.pnl, i.pnl_pct)}</td>
-              <td style="white-space:nowrap;">
-                <button onclick="openTxModal(${i.id}, '${escapeHtml(i.label).replace(/'/g, "\\'")}')" style="background:transparent;border:1px solid var(--accent);padding:4px 10px;margin-right:4px;">İşlem</button>
-                <button onclick="deletePosition(${i.id})" style="background:transparent;border:1px solid var(--border);padding:4px 10px;">Sil</button>
+              <td>
+                <button class="btn btn-secondary btn-sm" onclick="openTxModal(${i.id}, '${escapeHtml(i.label).replace(/'/g, "\\'")}')" class="mr-2">İşlem</button>
+                <button class="btn btn-ghost btn-sm" onclick="deletePosition(${i.id})">Sil</button>
               </td>
             </tr>
           `).join('')}
         </tbody>
       </table>
+      </div>
     `;
   } catch (e) {
     wrap.innerHTML = '<p class="muted">Portföy yüklenemedi.</p>';
@@ -213,8 +212,8 @@ async function loadPositions() {
 function renderChart(byClass) {
   const wrap = document.getElementById('chart-wrap');
   const entries = Object.entries(byClass || {});
-  if (!entries.length) { wrap.style.display = 'none'; return; }
-  wrap.style.display = 'block';
+  if (!entries.length) { wrap.classList.add('hidden'); return; }
+  wrap.classList.remove('hidden');
 
   const ctx = document.getElementById('allocation-chart');
   const labels = entries.map(([k]) => ASSET_CLASS_LABELS[k] || k);
@@ -278,12 +277,12 @@ async function openTxModal(positionId, label) {
   document.getElementById('tx-position-id').value = positionId;
   document.getElementById('tx-modal-title').textContent = `İşlem Ekle — ${label}`;
   document.getElementById('tx-modal-status').textContent = '';
-  document.getElementById('tx-modal').style.display = 'flex';
+  document.getElementById('tx-modal').classList.remove('hidden');
   await loadTxHistory(positionId);
 }
 
 function closeTxModal() {
-  document.getElementById('tx-modal').style.display = 'none';
+  document.getElementById('tx-modal').classList.add('hidden');
 }
 
 async function loadTxHistory(positionId) {
@@ -296,9 +295,9 @@ async function loadTxHistory(positionId) {
       el.innerHTML = '<p class="muted small">Henüz işlem yok.</p>';
       return;
     }
-    el.innerHTML = '<h4 style="margin-top:20px;">İşlem Geçmişi</h4>' + data.items.map(t => `
+    el.innerHTML = '<div class="stance-section-title">İşlem Geçmişi</div>' + data.items.map(t => `
       <div class="tx-row">
-        <span class="tx-type-${t.type}">${t.type === 'buy' ? 'ALIM' : 'SATIM'}</span>
+        <span class="tx-type tx-type-${t.type}">${t.type === 'buy' ? 'ALIM' : 'SATIM'}</span>
         <span>${t.quantity} adet × ${t.price.toLocaleString('tr-TR')}</span>
         <span class="muted small">${t.executed_at.replace('T', ' ').slice(0, 16)}</span>
       </div>

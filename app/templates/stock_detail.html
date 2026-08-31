@@ -6,29 +6,29 @@
   amaçlıdır, alım/satım önerisi değildir.
 </section>
 
-<section>
-  <div class="panel-header">
-    <h1 id="stock-title">{{ symbol }}</h1>
-    <a href="/stocks" class="muted small">← Hisselere dön</a>
-  </div>
+<div class="page-header">
+  <h1 id="stock-title">{{ symbol }}</h1>
+  <a href="/stocks" class="muted small">← Hisselere dön</a>
+</div>
 
-  <div id="stock-content">
-    <p class="muted">Yükleniyor…</p>
-  </div>
+<div id="stock-content">
+  <p class="muted">Yükleniyor…</p>
+</div>
 
-  <div class="card" style="max-width:420px; margin-top:16px;">
-    <h3>Portföye Ekle</h3>
-    <p class="muted small">Bu hisseden alım yaptıysanız buradan doğrudan pozisyon açabilirsiniz.</p>
-    <form onsubmit="return submitAddToPortfolio(event)">
-      <label class="field-label">Miktar</label>
-      <input type="number" id="pf-quantity" step="any" min="0" required />
-      <label class="field-label">Alım fiyatı (birim başına, TRY)</label>
-      <input type="number" id="pf-price" step="any" min="0" required />
-      <button type="submit" style="margin-top:12px;">Portföye Ekle</button>
-      <p id="pf-status" class="muted small"></p>
-    </form>
-  </div>
-</section>
+<div class="card card-form mt-5">
+  <h3>Portföye Ekle</h3>
+  <p class="muted small">Bu hisseden alım yaptıysanız buradan doğrudan pozisyon açabilirsiniz.</p>
+  <form onsubmit="return submitAddToPortfolio(event)">
+    <label class="field-label">Miktar</label>
+    <input type="number" id="pf-quantity" step="any" min="0" required />
+    <label class="field-label">Alım fiyatı (birim başına, TRY)</label>
+    <input type="number" id="pf-price" step="any" min="0" required />
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Portföye Ekle</button>
+    </div>
+    <p id="pf-status" class="status-line"></p>
+  </form>
+</div>
 
 <script>
 const SYMBOL = "{{ symbol }}";
@@ -75,9 +75,9 @@ async function loadDetail() {
       const cls = OUTLOOK_CLASS[st.outlook] || 'flat';
       html += `
         <div class="card stance-card">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+          <div class="stance-header">
             <h3>Teknik Görünüm <span class="change ${cls}">${escapeHtml(st.outlook_label)}</span></h3>
-            <button id="ai-synthesis-btn" onclick="requestAiSynthesis()" style="background:var(--accent);color:white;border:none;border-radius:6px;padding:6px 14px;font-size:0.85rem;cursor:pointer;">🤖 İncele (AI)</button>
+            <button id="ai-synthesis-btn" class="btn btn-primary btn-sm" onclick="requestAiSynthesis()">🤖 İncele (AI)</button>
           </div>
           <p class="muted small">Bu görünüm kural tabanlı teknik göstergeler + güncel faiz/risk iştahı
           (makro rejim) verilerinden üretilir; bir alım/satım önerisi değildir, yalnızca mevcut
@@ -85,16 +85,16 @@ async function loadDetail() {
           ${st.reasons.length ? '<div class="stance-list">' + st.reasons.map(r => `<div>✅ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
           ${st.counter_points.length ? '<div class="stance-list">' + st.counter_points.map(r => `<div>⚠️ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
           ${st.related_news.length ? `
-            <h4 style="margin-top:16px; margin-bottom:6px; font-size:0.85rem; color:var(--muted);">İlgili Güncel Haberler</h4>
+            <div class="stance-section-title">İlgili Güncel Haberler</div>
             <div class="stance-list">${st.related_news.map(n => `<div>📰 <a href="${n.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.title)}</a> <span class="muted small">(${escapeHtml(n.source)})</span></div>`).join('')}</div>
-          ` : '<p class="muted small" style="margin-top:12px;">Güncel haber akışında bu hisseyle doğrudan ilişkili bir haber bulunamadı.</p>'}
+          ` : '<p class="muted small mt-3">Güncel haber akışında bu hisseyle doğrudan ilişkili bir haber bulunamadı.</p>'}
           <div id="ai-synthesis-result"></div>
         </div>
       `;
     }
 
     // Teknik sinyaller
-    html += '<div class="cards">';
+    html += '<div class="cards mt-4">';
     if (d.signals && d.signals.last_close !== null) {
       const s = d.signals;
       html += `
@@ -118,7 +118,7 @@ async function loadDetail() {
         </div>
       `;
     } else {
-      html += `<div class="card"><h3>Teknik Sinyaller</h3><p class="muted small">Henüz fiyat verisi çekilmedi. Panelden "Şimdi Veri Çek" ile başlatabilirsiniz (bu hisse izleme listenizdeyse dahil edilir).</p></div>`;
+      html += `<div class="card card-wide"><h3>Teknik Sinyaller</h3><p class="muted small">Henüz fiyat verisi çekilmedi. Panelden "Şimdi Veri Çek" ile başlatabilirsiniz (bu hisse izleme listenizdeyse dahil edilir).</p></div>`;
     }
     html += '</div>';
 
@@ -175,18 +175,18 @@ async function requestAiSynthesis() {
         request_failed: 'LLM isteği başarısız oldu',
         parse_failed: 'LLM yanıtı işlenemedi',
       };
-      el.innerHTML = `<p class="muted small" style="margin-top:16px;">AI sentezi alınamadı (${reasons[data.reason] || data.reason}). Deterministik görünüm yukarıda geçerliliğini koruyor.</p>`;
+      el.innerHTML = `<p class="muted small mt-4">AI sentezi alınamadı (${reasons[data.reason] || data.reason}). Deterministik görünüm yukarıda geçerliliğini koruyor.</p>`;
       return;
     }
     const llm = data.llm;
     el.innerHTML = `
-      <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border);">
-        <h4 style="font-size:0.9rem; margin-bottom:8px;">🤖 AI Sentezi</h4>
-        <p style="font-size:0.9rem; line-height:1.6;">${escapeHtml(llm.outlook_summary)}</p>
+      <div class="ai-result">
+        <h4>🤖 AI Sentezi</h4>
+        <p>${escapeHtml(llm.outlook_summary)}</p>
         ${llm.drivers.length ? '<div class="stance-list">' + llm.drivers.map(r => `<div>✅ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
         ${llm.risks.length ? '<div class="stance-list">' + llm.risks.map(r => `<div>⚠️ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
-        <p class="muted small" style="margin-top:10px;">${escapeHtml(llm.relevant_news_summary)}</p>
-        <p class="muted small" style="margin-top:6px; font-style:italic;">${escapeHtml(llm.uncertainty_note)}</p>
+        <p class="muted small mt-3">${escapeHtml(llm.relevant_news_summary)}</p>
+        <p class="muted small form-note">${escapeHtml(llm.uncertainty_note)}</p>
       </div>
     `;
   } catch (e) {

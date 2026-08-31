@@ -7,25 +7,23 @@
   öngörü değildir, olasılıklı değerlendirmedir.
 </section>
 
-<section>
-  <div class="panel-header">
-    <h1>Analiz</h1>
-    <div style="display:flex; align-items:center; gap:14px;">
-      <label class="muted small" style="display:flex; align-items:center; gap:6px;">
-        <input type="checkbox" id="use-llm-checkbox" checked />
-        AI sentezi dahil et
-      </label>
-      <button id="analyze-btn" onclick="runAnalysis()">📊 Şimdi Analiz Et</button>
-    </div>
+<div class="page-header">
+  <h1>Analiz</h1>
+  <div class="page-actions">
+    <label class="muted small flex-row">
+      <input type="checkbox" id="use-llm-checkbox" checked />
+      AI sentezi dahil et
+    </label>
+    <button id="analyze-btn" class="btn btn-primary" onclick="runAnalysis()">📊 Şimdi Analiz Et</button>
   </div>
-  <p id="analysis-status" class="muted small"></p>
-  <p id="usage-status" class="muted small"></p>
+</div>
+<p id="analysis-status" class="status-line"></p>
+<p id="usage-status" class="status-line"></p>
 
-  <div id="report-container">
-    <p class="muted">Henüz rapor yok. "Şimdi Analiz Et" ile mevcut veriden bir rapor üretebilir
-    veya en son üretilmiş raporu bekleyebilirsiniz (sayfa açılışında otomatik yüklenir).</p>
-  </div>
-</section>
+<div id="report-container" class="mt-4">
+  <p class="muted">Henüz rapor yok. "Şimdi Analiz Et" ile mevcut veriden bir rapor üretebilir
+  veya en son üretilmiş raporu bekleyebilirsiniz (sayfa açılışında otomatik yüklenir).</p>
+</div>
 
 <script>
 function escapeHtml(s) {
@@ -107,7 +105,7 @@ async function loadLatest() {
     const data = await res.json();
     if (!data.exists) return;
     const llmBadge = data.llm ? ' · 🤖 AI sentezi dahil' : '';
-    el.innerHTML = `<div class="report-meta muted small">Son üretim: ${data.created_at.replace('T', ' ').slice(0, 16)} UTC · tür: ${data.type}${llmBadge}</div>` +
+    el.innerHTML = `<div class="report-meta">Son üretim: ${data.created_at.replace('T', ' ').slice(0, 16)} UTC · tür: ${data.type}${llmBadge}</div>` +
       renderMarkdown(data.markdown_report);
   } catch (e) {
     // sessiz geç — sayfa ilk açılışta rapor olmayabilir
@@ -137,7 +135,7 @@ async function runAnalysis() {
     }
     status.textContent = statusMsg;
     const llmBadge = data.llm ? ' · 🤖 AI sentezi dahil' : '';
-    el.innerHTML = `<div class="report-meta muted small">Şimdi üretildi${llmBadge}</div>` + renderMarkdown(data.markdown_report);
+    el.innerHTML = `<div class="report-meta">Şimdi üretildi${llmBadge}</div>` + renderMarkdown(data.markdown_report);
     await loadUsage();
   } catch (e) {
     status.textContent = 'Analiz üretme sırasında hata oluştu.';

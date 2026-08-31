@@ -474,6 +474,30 @@ Canlı çalıştırmada gerçek Claude API ile uçtan uca doğrulandı (~$0.16 m
       benzer, Finnhub'ı (market_finnhub.py, zaten kurulu ve test edildi) profil/haber
       kaynağı olarak kullanacak şekilde
 
+### 5.3.1 Arayüz Sadeleştirme (kullanıcı talebi: "daha düzgün ve derli toplu")
+
+Yedi sayfa boyunca birikmiş tutarsızlıklar giderildi:
+- [x] `style.css` baştan tasarlandı: design token'ları (spacing scale, renkler),
+      tek kaynaktan buton sistemi (`.btn` + `.btn-primary/secondary/ghost`, önceden
+      her sayfada ayrı ayrı inline tanımlanıyordu), tutarlı form/kart/tablo/modal
+      stilleri.
+- [x] 9 template dosyasındaki **tüm 31 inline `style="..."`** kaldırıldı — ya
+      utility class'a (`.mt-4`, `.hidden`, `.select-inline` vb.) ya da anlamlı bir
+      component class'ına taşındı. `display:none` toggle'ları JS'te
+      `classList.toggle('hidden')` haline getirildi (`!important` ile CSS
+      display tipini ezmeden gizleme).
+- [x] Nav bar artık aktif sayfayı vurguluyor (`data-nav` + prefix eşleşmesi, ör.
+      `/stocks/ASELS` → "Hisseler" vurgulu kalır).
+- [x] **Dashboard'ın asıl dağınıklık kaynağı** düzeltildi: önceden 11 piyasa + 8
+      makro kartı (19 kart) eşit ağırlıkta art arda diziliyordu. Artık 6 "öne
+      çıkan" enstrüman (BIST100, USD/TRY, altın, S&P500, BTC, DXY) üstte, geri
+      kalanı "Tüm enstrümanları göster" ile açılan ayrı bir bölümde. Canlı
+      doğrulandı: 12 enstrümandan 6'sı doğru şekilde öne çıkarıldı.
+- [x] Ölü `/news` nav linki kaldırıldı (hiç route'u yoktu), yerine `/stocks` ve
+      `/backtest` eklendi.
+- Canlı doğrulama: tüm 9 sayfa 200 dönüyor, CSS geçerli (parantez dengeli), sıfır
+  inline style kaldı, backend testleri (65/65) UI değişikliğinden etkilenmedi.
+
 ### 5.4 Fonksiyonel Olmayan Gereksinimler
 - **Gizlilik:** Tüm portföy/veri localde SQLite'ta. Dışarı sadece: veri sağlayıcı API çağrıları
   (portföy içeriği gönderilmez) ve LLM sentez çağrısı (portföy özeti gönderilir — kullanıcı
