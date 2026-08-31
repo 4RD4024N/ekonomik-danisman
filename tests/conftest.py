@@ -48,6 +48,7 @@ def fresh_db(monkeypatch, tmp_path):
         "app.api.routes_portfolio",
         "app.api.routes_stocks",
         "app.api.routes_backtest",
+        "app.api.routes_alerts",
     ):
         try:
             mod = __import__(mod_name, fromlist=["engine"])

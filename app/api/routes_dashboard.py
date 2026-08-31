@@ -6,6 +6,7 @@ import structlog
 from fastapi import APIRouter
 from sqlmodel import Session, select
 
+from app.analysis.alert_rules import run_alert_checks
 from app.db import engine
 from app.ingestion.news_registry import ingest_all_news
 from app.ingestion.registry import ingest_all_macro, ingest_all_prices
@@ -25,6 +26,7 @@ def run_ingest():
         price_results = ingest_all_prices(session)
         macro_results = ingest_all_macro(session)
         news_results = ingest_all_news(session)
+        alert_results = run_alert_checks(session)
 
     def _serialize(results):
         return {k: {"ok": v.ok, "fetched": v.points_fetched, "source": v.source, "error": v.error} for k, v in results.items()}
@@ -33,6 +35,7 @@ def run_ingest():
         "prices": _serialize(price_results),
         "macro": _serialize(macro_results),
         "news": _serialize(news_results),
+        "alerts_created": sum(alert_results.values()),
     }
 
 

@@ -218,6 +218,7 @@ section > h2:first-child { margin-top: 0; }
 .mt-3 { margin-top: var(--space-3); }
 .mt-4 { margin-top: var(--space-4); }
 .mt-5 { margin-top: var(--space-5); }
+.mt-0 { margin-top: 0; }
 .mr-2 { margin-right: var(--space-2); }
 .hidden { display: none !important; }
 .flex-row { display: flex; align-items: center; gap: var(--space-2); }
@@ -518,3 +519,35 @@ code {
   text-underline-offset: 2px;
 }
 .section-toggle:hover { color: var(--text); }
+
+/* =========================================================================
+   Alerts (dashboard)
+   ========================================================================= */
+.alert-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.alert-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
+  border-radius: var(--radius-sm);
+}
+.alert-row.sev-2 { border-left-color: var(--warn-text); }
+.alert-row.sev-3 { border-left-color: var(--neg); }
+.alert-row.unread { background: var(--panel-hover); }
+.alert-icon { font-size: 1.1rem; line-height: 1; }
+.alert-body { flex: 1; min-width: 0; }
+.alert-title { font-size: var(--font-base); font-weight: 600; }
+.alert-detail { color: var(--muted); font-size: var(--font-sm); margin-top: 2px; }
+.alert-meta { color: var(--muted-dim); font-size: 0.72rem; margin-top: 4px; }
+.nav-badge {
+  background: var(--neg);
+  color: white;
+  border-radius: 10px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  margin-left: 4px;
+}

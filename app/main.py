@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 
+from app.api.routes_alerts import router as alerts_router
 from app.api.routes_analysis import router as analysis_router
 from app.api.routes_backtest import router as backtest_router
 from app.api.routes_dashboard import router as dashboard_router
@@ -58,6 +59,7 @@ app.include_router(analysis_router)
 app.include_router(portfolio_router)
 app.include_router(stocks_router)
 app.include_router(backtest_router)
+app.include_router(alerts_router)
 
 DISCLAIMER_VERSION = "1"
 

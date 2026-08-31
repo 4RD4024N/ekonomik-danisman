@@ -461,7 +461,24 @@ Canlı çalıştırmada gerçek Claude API ile uçtan uca doğrulandı (~$0.16 m
       çıktı). `/backtest` sayfası: genel özet (tüm enstrümanlar birleşik) +
       enstrüman bazlı detay seçici. 9 test (7 motor + 2 API, `_raw_returns` iç
       alanının JSON'a sızmadığını doğrulayan test dahil).
-- [ ] Kural tabanlı uyarılar: "USD/TRY %2 hareket etti", "VIX 30'u geçti", "portföyde X hissesi hakkında yüksek önemli haber"
+- [x] **Kural tabanlı uyarılar** (kullanıcı talebi — "sistem şu an tamamen pasif,
+      uyarı/bildirim ekleyelim"): `app/analysis/alert_rules.py` — üç kategori, hepsi
+      deterministik/LLM'siz: (1) fiyat hareketi — izlenen HERHANGİ bir enstrüman
+      (portföydekiler dahil) günlük %3 üzeri hareket ederse (kripto için %6),
+      (2) makro eşik — VIX düşük/yüksek eşik geçişi, TCMB/Fed'den yeni faiz gözlemi
+      geldiğinde (karar değişikliği), ABD getiri eğrisi ters dönme durumu, (3)
+      portföy özel haber — kullanıcının portföyündeki bir enstrümanla ilgili önemli
+      (importance≥2) genel haber. Her uyarı `dedup_key` ile benzersiz (ör.
+      `price_move:USDTRY=X:2026-08-31`) — aynı olay tekrar tekrar uyarı üretmez.
+      Scheduler'ın hem günlük hem aralıklı işine, ve manuel "Şimdi Veri Çek"
+      butonuna bağlandı. Dashboard'da "🔔 Uyarılar" bölümü + nav bar'da okunmamış
+      sayısı rozeti (`base.html`, her sayfada). E-posta bildirimi SMTP ayarları
+      netleşince eklenecek (kullanıcı onayı — şimdilik yalnızca uygulama içi).
+      12 test (dedup, eşik altı/üstü, kripto farklı eşik, kategori izolasyonu —
+      biri hata verse diğerleri çalışmaya devam eder) + canlı doğrulama: gerçek
+      veriyle ASELS %-4.4 fiyat hareketi ve VIX düşük seviye uyarısı doğru üretildi,
+      tekrar çalıştırmada dedup doğru çalıştı (yeni uyarı üretilmedi), okundu
+      işaretleme test edildi.
 - [ ] Bildirim: masaüstü notification / e-posta (localde SMTP) / Telegram bot
 - [ ] Ücretli veri kaynağı entegrasyonu (config'ten aç/kapa)
 - [ ] GDELT jeopolitik nabız entegrasyonu

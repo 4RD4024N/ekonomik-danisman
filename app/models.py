@@ -165,6 +165,29 @@ class ApiUsage(SQLModel, table=True):
     status: str = "ok"
 
 
+class AlertType(str, Enum):
+    PRICE_MOVE = "price_move"          # bir enstrüman günlük %X'in üzerinde hareket etti
+    MACRO_THRESHOLD = "macro_threshold"  # VIX eşik aştı, yeni faiz kararı geldi, getiri eğrisi durumu değişti
+    PORTFOLIO_NEWS = "portfolio_news"    # portföydeki bir enstrümanla ilgili önemli haber/KAP bildirimi
+
+
+class Alert(SQLModel, table=True):
+    """Kural motorunun ürettiği tekil bir uyarı kaydı — PLAN.md § 5.3 "Kural tabanlı
+    uyarılar". Aynı olayın tekrar tekrar uyarı üretmemesi için dedup_key unique'tir
+    (ör. "price_move:USDTRY=X:2026-08-31", "portfolio_news:cluster:42")."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    type: AlertType
+    title: str
+    detail: str = ""
+    severity: int = 1  # 1=bilgi, 2=önemli, 3=kritik
+    instrument_id: int | None = Field(default=None, foreign_key="instrument.id")
+    related_url: str = ""
+    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    read_at: datetime | None = None
+    dedup_key: str = Field(index=True, unique=True)
+
+
 class DisclaimerAck(SQLModel, table=True):
     """Kullanıcının ilk açılışta yasal uyarıyı kabul ettiğinin kaydı."""
 

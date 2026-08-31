@@ -12,6 +12,14 @@
 </div>
 <p id="ingest-status" class="status-line"></p>
 
+<div id="alerts-section" class="hidden">
+  <div class="page-header">
+    <h2 class="mt-0">🔔 Uyarılar</h2>
+    <button id="mark-all-read-btn" class="btn btn-ghost btn-sm" onclick="markAllAlertsRead()">Tümünü okundu işaretle</button>
+  </div>
+  <div id="alerts-list"></div>
+</div>
+
 <h2>Genel Bakış</h2>
 <div class="cards">
   <a href="/portfolio" class="card card-link">
@@ -28,7 +36,7 @@
 <div id="market-cards-main" class="cards">
   <p class="muted">Yükleniyor…</p>
 </div>
-<button id="toggle-all-markets" class="section-toggle" class="hidden" onclick="toggleAllMarkets()">Tüm enstrümanları göster</button>
+<button id="toggle-all-markets" class="section-toggle hidden" onclick="toggleAllMarkets()">Tüm enstrümanları göster</button>
 <div id="market-cards-rest" class="cards mt-4 hidden"></div>
 
 <h2>Makro Göstergeler</h2>
@@ -197,6 +205,63 @@ async function loadAnalysisSummaryMini() {
   }
 }
 
+const SEVERITY_ICON = {1: 'ℹ️', 2: '⚠️', 3: '🔴'};
+
+async function loadAlerts() {
+  const section = document.getElementById('alerts-section');
+  const listEl = document.getElementById('alerts-list');
+  try {
+    const res = await fetch('/api/alerts?limit=10');
+    const data = await res.json();
+    updateNavBadge(data.unread_count);
+    if (!data.items.length) {
+      section.classList.add('hidden');
+      return;
+    }
+    section.classList.remove('hidden');
+    listEl.innerHTML = '<div class="alert-list">' + data.items.map(a => `
+      <div class="alert-row sev-${a.severity} ${a.read ? '' : 'unread'}">
+        <span class="alert-icon">${SEVERITY_ICON[a.severity] || 'ℹ️'}</span>
+        <div class="alert-body">
+          <div class="alert-title">${escapeHtml(a.title)}</div>
+          ${a.detail ? `<div class="alert-detail">${escapeHtml(a.detail)}</div>` : ''}
+          <div class="alert-meta">${timeAgo(a.created_at)}${a.related_url ? ` · <a href="${a.related_url}" target="_blank" rel="noopener noreferrer">kaynağı gör</a>` : ''}</div>
+        </div>
+        ${a.read ? '' : `<button class="btn btn-ghost btn-sm" onclick="markAlertRead(${a.id})">Okundu</button>`}
+      </div>
+    `).join('') + '</div>';
+  } catch (e) {
+    section.classList.add('hidden');
+  }
+}
+
+function updateNavBadge(unreadCount) {
+  const navLink = document.querySelector('nav a[data-nav="/"]');
+  if (!navLink) return;
+  const existing = navLink.querySelector('.nav-badge');
+  if (existing) existing.remove();
+  if (unreadCount > 0) {
+    const badge = document.createElement('span');
+    badge.className = 'nav-badge';
+    badge.textContent = unreadCount;
+    navLink.appendChild(badge);
+  }
+}
+
+async function markAlertRead(id) {
+  try {
+    await fetch(`/api/alerts/${id}/read`, { method: 'POST' });
+    await loadAlerts();
+  } catch (e) { /* sessiz geç */ }
+}
+
+async function markAllAlertsRead() {
+  try {
+    await fetch('/api/alerts/read-all', { method: 'POST' });
+    await loadAlerts();
+  } catch (e) { /* sessiz geç */ }
+}
+
 async function runIngest() {
   const btn = document.getElementById('ingest-btn');
   const status = document.getElementById('ingest-status');
@@ -209,8 +274,9 @@ async function runIngest() {
       const ok = Object.values(obj).filter(x => x.ok).length;
       return `${ok}/${Object.keys(obj).length}`;
     };
-    status.textContent = `Tamamlandı: piyasa ${summarize(data.prices)}, makro ${summarize(data.macro)}, haber ${summarize(data.news)} kaynak başarılı.`;
-    await Promise.all([loadMarketSummary(), loadMacroSummary(), loadNews()]);
+    const alertsNote = data.alerts_created > 0 ? ` · ${data.alerts_created} yeni uyarı` : '';
+    status.textContent = `Tamamlandı: piyasa ${summarize(data.prices)}, makro ${summarize(data.macro)}, haber ${summarize(data.news)} kaynak başarılı.${alertsNote}`;
+    await Promise.all([loadMarketSummary(), loadMacroSummary(), loadNews(), loadAlerts()]);
   } catch (e) {
     status.textContent = 'Veri çekme sırasında hata oluştu.';
   } finally {
@@ -223,5 +289,6 @@ loadMacroSummary();
 loadNews();
 loadPortfolioSummaryMini();
 loadAnalysisSummaryMini();
+loadAlerts();
 </script>
 {% endblock %}

@@ -43,6 +43,19 @@
       });
       if (best) best.classList.add('active');
     })();
+
+    // Okunmamış uyarı sayısını Panel nav linkine rozet olarak ekler — her sayfada çalışır
+    // (dashboard.html kendi uyarı listesini yüklerken de aynı endpoint'i çağırıp bu rozeti günceller).
+    (function () {
+      fetch('/api/alerts?limit=1&unread_only=true').then(r => r.json()).then(data => {
+        const navLink = document.querySelector('nav a[data-nav="/"]');
+        if (!navLink || !data.unread_count) return;
+        const badge = document.createElement('span');
+        badge.className = 'nav-badge';
+        badge.textContent = data.unread_count;
+        navLink.appendChild(badge);
+      }).catch(() => {});
+    })();
   </script>
 </body>
 </html>

@@ -15,6 +15,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlmodel import Session, select
 
+from app.analysis.alert_rules import run_alert_checks
 from app.analysis.event_extraction import run_event_extraction
 from app.analysis.llm_synthesis import run_synthesis
 from app.analysis.news_clustering import cluster_recent_news
@@ -49,16 +50,20 @@ def _run_ingest(session: Session) -> tuple[int, int, int, int, int, int]:
 
 
 def run_ingest_job() -> None:
-    """Aralıklı (interval) iş: yalnızca veri çeker, analiz kaydı üretmez — sık
-    çalıştırılabildiği için Analysis tablosunu şişirmemek amacıyla."""
+    """Aralıklı (interval) iş: veri çeker + uyarı kurallarını çalıştırır. Analysis
+    kaydı üretmez — sık çalıştırılabildiği için Analysis tablosunu şişirmemek
+    amacıyla (uyarılar dedup_key ile zaten tekrar üretilmiyor, sık çalıştırma sorun
+    değil)."""
     log.info("scheduler.ingest_start")
     with Session(engine) as session:
         price_ok, price_total, macro_ok, macro_total, news_ok, news_total = _run_ingest(session)
+        alert_results = run_alert_checks(session)
     log.info(
         "scheduler.ingest_done",
         prices_ok=f"{price_ok}/{price_total}",
         macro_ok=f"{macro_ok}/{macro_total}",
         news_ok=f"{news_ok}/{news_total}",
+        alerts_created=sum(alert_results.values()),
     )
 
 
@@ -72,6 +77,7 @@ def run_daily_briefing_job() -> None:
 
         run_event_extraction(session)
         cluster_recent_news(session)
+        alert_results = run_alert_checks(session)
 
         det = build_deterministic_report(session)
         llm_report, llm_reason = run_synthesis(session, det)
@@ -95,6 +101,7 @@ def run_daily_briefing_job() -> None:
         news_ok=f"{news_ok}/{news_total}",
         llm_used=llm_report is not None,
         llm_reason=llm_reason,
+        alerts_created=sum(alert_results.values()),
     )
 
 
