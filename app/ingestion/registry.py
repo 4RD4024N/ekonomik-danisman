@@ -15,7 +15,14 @@ from datetime import datetime
 import structlog
 from sqlmodel import Session, select
 
-from app.ingestion import crypto_coingecko, macro_evds, macro_fred, market_stooq, market_yfinance
+from app.ingestion import (
+    crypto_coingecko,
+    macro_evds,
+    macro_fred,
+    market_borsapy,
+    market_stooq,
+    market_yfinance,
+)
 from app.ingestion.base import FetchResult
 from app.models import AssetClass, Instrument, MacroObservation, MacroSeries, Price
 
@@ -48,6 +55,20 @@ def fetch_prices_for_instrument(instrument: Instrument) -> tuple[list, FetchResu
         if points:
             return points, FetchResult(source=crypto_coingecko.NAME, ok=True, points_fetched=len(points))
         return [], FetchResult(source=crypto_coingecko.NAME, ok=False, error="no_data")
+
+    # Kullanıcının aratıp eklediği bireysel BIST hisseleri (data_source="borsapy",
+    # sembol .IS suffix'siz — ör. "ASELS") için borsapy birincil kaynak: KAP/TradingView
+    # tabanlı olduğu için Türk hisselerinde yfinance'ten daha güvenilir (bkz.
+    # market_borsapy.py docstring'i).
+    if instrument.data_source == market_borsapy.NAME:
+        points = market_borsapy.fetch_history(symbol)
+        if points:
+            return points, FetchResult(source=market_borsapy.NAME, ok=True, points_fetched=len(points))
+        # yfinance'e .IS ekleyerek yedek dene
+        points = market_yfinance.fetch_history(f"{symbol}.IS")
+        if points:
+            return points, FetchResult(source=market_yfinance.NAME, ok=True, points_fetched=len(points))
+        return [], FetchResult(source=market_borsapy.NAME, ok=False, error="all_sources_failed")
 
     points = market_yfinance.fetch_history(symbol)
     if points:

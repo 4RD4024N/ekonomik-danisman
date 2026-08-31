@@ -280,15 +280,43 @@ tehlikesi, girdi kalitesine çok bağımlı (RSS başlık-only ise sığ kalır)
 - [x] Manuel "Şimdi Veri Çek" (dashboard) + "Şimdi Analiz Et" (/analysis) butonları — ikisi
       ayrı: analiz mevcut veritabanı verisinden hızlıca üretilir, yeniden veri çekmez
 - [x] Ayarlar sayfası: zamanlama (günlük saat + aralıklı güncelleme) yapılmış durumda.
-      İzlenen enstrüman listesi/RSS kaynakları şu an yalnızca kod içinde (seed.py,
-      news_rss.py) tanımlı; bunları UI'dan düzenleme Faz 3'e ertelendi (§ 9 Faz 3'e not
-      düşüldü) — MVP için sabit, iyi seçilmiş bir varsayılan liste yeterli görüldü.
+      RSS kaynak listesi hâlâ yalnızca kod içinde (news_rss.py) tanımlı, UI'dan
+      düzenleme Faz 3'e ertelendi. Sabit varlıklar (endeks, döviz, emtia, global
+      endeks, kripto — seed.py) da kod içinde sabit; bireysel BIST hisseleri ise
+      artık kullanıcı tarafından UI'dan aranıp eklenebiliyor (bkz. § 5.1.1).
 - [x] İlk açılış disclaimer modal + kabul kaydı
 - [x] SQLite şema + init (`create_all` — basit MVP için Alembic yerine yeterli)
 
 **→ Faz 1 (LLM'siz MVP) tamamlandı.** Tüm maddeler canlı çalıştırmada uçtan uca
 doğrulandı: piyasa 11/11, makro 8/8, haber 16/16 kaynak; deterministik rapor ve
 portföy değerlemesi doğru sonuç üretiyor. Toplam 20/20 birim testi geçiyor.
+
+### 5.1.1 BIST Hisse Arama & Detay (Faz 1 sonrası ek — kullanıcı talebi)
+
+Kullanıcı talebi: "BIST içerisindeki hisseleri ayrıntılı olarak çek, kullanıcı
+istediği hisseyi el ile girebilsin (ör. Aselsan/ASELS, Türk Hava Yolları/THY)."
+
+- [x] Şirket ismi VEYA sembolle arama ("aselsan" ya da "ASELS", "THY" ya da "THYAO")
+      — `borsapy.search()` (TradingView + KAP verisi birleştirilmiş), anahtar
+      gerektirmez. **Plan değişikliği:** başlangıçta Finnhub ile şirket haberi
+      planlanmıştı (bkz. § 5.2'nin ilk taslağı), ama araştırma sırasında iki sorun
+      çıktı: (1) Finnhub'ın ücretsiz tier'ı uluslararası/BIST haberlerini kapsamıyor
+      (paid plan gerektiriyor), (2) zaten Faz 1a'da EVDS için kurulu olan `borsapy`
+      kütüphanesi hem şirket ismiyle arama hem de KAP (Kamuyu Aydınlatma Platformu —
+      Türkiye'nin resmi şirket duyuru sistemi) bildirimlerini tamamen ücretsiz ve
+      anahtarsız sağlıyor. Finnhub'a hiç gerek kalmadı.
+- [x] Eklenen hisseler `Instrument` tablosuna `data_source="borsapy"` ile yazılır ve
+      mevcut ingestion/analiz/rapor sistemine (fiyat çekme, teknik göstergeler,
+      deterministik rapor, LLM sentezi) otomatik dahil olur — ayrı bir kod yolu değil.
+- [x] `app/ingestion/market_borsapy.py`: fiyat geçmişi (borsapy birincil, yfinance
+      `.IS` suffix'i yedek), temel veriler (piyasa değeri, F/K, P/B, 52 hafta
+      aralığı, halka açıklık/yabancı oranı — `fast_info`), KAP bildirimleri (`.news`).
+- [x] `/stocks`: arama kutusu (debounce'lu canlı arama) + izleme listesi.
+      `/stocks/{symbol}`: teknik sinyaller + temel veriler + son 15 KAP bildirimi.
+- [x] 8 birim testi (borsapy ağ çağrıları mock'lanır) + canlı doğrulama: "aselsan" ve
+      "THY" aramaları doğru sembolleri buldu, ekleme + veri çekme (180 gün, borsapy
+      kaynağı) + detay sayfası (gerçek 15 KAP bildirimi, temel veriler) uçtan uca
+      çalıştı, eklenen hisseler dashboard/analiz raporuna otomatik dahil oldu.
 
 ### 5.2 Faz 2 — LLM Sentez
 - [x] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması
@@ -489,7 +517,7 @@ ekonomik-danisman/
 | Ücretsiz veri kaynağı bozulur/kapanır (yfinance, borsapy) | Veri kesintisi | Çoklu kaynak + `DataSource` soyutlaması + Stooq/EVDS yedek + "veri eski" uyarısı |
 | TCMB EVDS URL/format tekrar değişirse kırılır (2026'da bir kez değişti, §3.1.1) | TR-özel makro veri (politika faizi, TÜFE) kesintiye uğrar | USD/TRY zaten yfinance/Stooq'tan da geliyor (yedek); kesintide "veri eski" uyarısı gösterilir, sistemin geri kalanı çalışmaya devam eder. Referans: `borsapy` kütüphanesinin kaynak kodu (aynı sorunu çözmüş) |
 | Sırla ilgili işlem hatası: `.env.example`'a bir kez gerçek API anahtarı girilip commit edildi | Anahtar geçmiş git commit'inde ifşa oldu (private repo) | Şablon değerlere geri döndürüldü; kullanıcıya EVDS/FRED anahtarlarını yenilemesi (rotate) önerildi. İleride: `.env.example`'a gerçek değer girilmemesi hatırlatması / pre-commit kontrolü değerlendirilebilir |
-| RSS başlık-only → sığ analiz | Tavsiye kalitesi düşer | Çok kaynak (aynı olay çok açıdan) + Finnhub şirket haberi + Faz 3'te ücretli seçenek |
+| RSS başlık-only → sığ analiz | Tavsiye kalitesi düşer | Çok kaynak (aynı olay çok açıdan) + BIST hisseleri için KAP resmi bildirimleri (§5.1.1, Finnhub yerine) + Faz 3'te ücretli seçenek |
 | LLM halüsinasyonu / aşırı güven | Yanlış yönlendirme | Deterministik zeminleme + "sadece veriye dayan" prompt + her madde izlenebilir + kesin dil yasak + karşı-senaryo zorunlu |
 | Yasal sorumluluk | Hukuki risk | Güçlü disclaimer (modal + her rapor + dosya) + tek kullanıcı/local + "yatırım tavsiyesi değildir" her yerde + SPK atfı |
 | API maliyeti kontrolsüz büyür | Beklenmedik fatura | Token sayacı + aylık limit ayarı (`BudgetExceeded` ile otomatik durur) + Haiku ucuz model (sınıflama) + Sonnet (sentez, günde sınırlı) — ApiUsage tablosu + `/api/analysis/usage/summary` ile canlı takip |

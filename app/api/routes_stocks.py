@@ -1,0 +1,141 @@
+"""BIST hisse arama, izleme listesine ekleme ve hisse detay sayfası (borsapy).
+
+Kullanıcı şirket ismi veya sembolle arayıp (ör. "aselsan" veya "ASELS", "THY" veya
+"THYAO") BIST hissesini izlenen enstrümanlar listesine ekleyebilir. Detay sayfası
+fiyat + teknik sinyaller (mevcut indicators.py motoru) + temel veriler (P/B, piyasa
+değeri, 52 hafta aralığı) + KAP'tan şirkete özel son bildirimleri gösterir.
+"""
+
+from __future__ import annotations
+
+import structlog
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from sqlmodel import Session, select
+
+from app.analysis.indicators import compute_signals
+from app.db import engine
+from app.ingestion import market_borsapy
+from app.models import AssetClass, Instrument
+
+log = structlog.get_logger()
+router = APIRouter(prefix="/api/stocks")
+
+
+@router.get("/search")
+def search_stocks(q: str):
+    if not q or len(q.strip()) < 2:
+        return {"items": []}
+    results = market_borsapy.search_stocks(q, limit=15)
+
+    # Zaten izleniyor mu işaretle
+    with Session(engine) as session:
+        existing_symbols = {
+            i.symbol for i in session.exec(select(Instrument).where(Instrument.data_source == market_borsapy.NAME)).all()
+        }
+    for r in results:
+        r["already_added"] = r["symbol"] in existing_symbols
+
+    return {"items": results}
+
+
+class AddStockRequest(BaseModel):
+    symbol: str
+    name: str = ""
+
+
+@router.post("/add")
+def add_stock(payload: AddStockRequest):
+    symbol = payload.symbol.strip().upper()
+    if not symbol:
+        raise HTTPException(400, "symbol zorunludur")
+
+    with Session(engine) as session:
+        existing = session.exec(select(Instrument).where(Instrument.symbol == symbol)).first()
+        if existing is not None:
+            if not existing.active:
+                existing.active = True
+                session.add(existing)
+                session.commit()
+            return {"id": existing.id, "symbol": existing.symbol, "name": existing.name, "already_existed": True}
+
+        name = payload.name.strip() or symbol
+        instrument = Instrument(
+            symbol=symbol,
+            name=name,
+            asset_class=AssetClass.BIST,
+            currency="TRY",
+            data_source=market_borsapy.NAME,
+        )
+        session.add(instrument)
+        session.commit()
+        session.refresh(instrument)
+
+    log.info("stocks.added", symbol=symbol, name=name)
+    return {"id": instrument.id, "symbol": instrument.symbol, "name": instrument.name, "already_existed": False}
+
+
+@router.delete("/{symbol}")
+def remove_stock(symbol: str):
+    symbol = symbol.strip().upper()
+    with Session(engine) as session:
+        instrument = session.exec(
+            select(Instrument).where(Instrument.symbol == symbol, Instrument.data_source == market_borsapy.NAME)
+        ).first()
+        if instrument is None:
+            raise HTTPException(404, "Hisse izleme listesinde bulunamadı")
+        instrument.active = False
+        session.add(instrument)
+        session.commit()
+    return {"removed": True, "symbol": symbol}
+
+
+@router.get("/watched")
+def list_watched_stocks():
+    """Kullanıcının izleme listesine eklediği bireysel BIST hisseleri."""
+    with Session(engine) as session:
+        instruments = session.exec(
+            select(Instrument).where(Instrument.data_source == market_borsapy.NAME, Instrument.active == True)  # noqa: E712
+        ).all()
+        return {
+            "items": [
+                {"id": i.id, "symbol": i.symbol, "name": i.name}
+                for i in instruments
+            ]
+        }
+
+
+@router.get("/{symbol}/detail")
+def stock_detail(symbol: str):
+    """Bir hissenin detay sayfası: teknik sinyaller (varsa, DB'den) + temel veriler +
+    KAP'tan son bildirimler (canlı çekilir, DB'ye yazılmaz — hafif bir görünüm)."""
+    symbol = symbol.strip().upper()
+
+    with Session(engine) as session:
+        instrument = session.exec(select(Instrument).where(Instrument.symbol == symbol)).first()
+        signals = None
+        if instrument is not None:
+            sig = compute_signals(session, instrument)
+            signals = {
+                "last_close": sig.last_close,
+                "change_pct_1d": sig.change_pct_1d,
+                "trend": sig.trend,
+                "ma50": sig.ma50,
+                "ma200": sig.ma200,
+                "rsi14": sig.rsi14,
+                "rsi_signal": sig.rsi_signal,
+                "macd_cross": sig.macd_cross,
+                "atr_pct": sig.atr_pct,
+            }
+
+    fundamentals = market_borsapy.fetch_fundamentals(symbol)
+    news = market_borsapy.fetch_company_news(symbol, limit=15)
+
+    return {
+        "symbol": symbol,
+        "name": instrument.name if instrument else symbol,
+        "watched": instrument is not None and instrument.active,
+        "signals": signals,
+        "fundamentals": fundamentals,
+        "news": news,
+    }

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}{{ symbol }} — Ekonomik Danışman{% endblock %}
+{% block content %}
+<section class="hero-notice">
+  ⚠️ <strong>Yatırım tavsiyesi değildir.</strong> Aşağıdaki veriler bilgilendirme
+  amaçlıdır, alım/satım önerisi değildir.
+</section>
+
+<section>
+  <div class="panel-header">
+    <h1 id="stock-title">{{ symbol }}</h1>
+    <a href="/stocks" class="muted small">← Hisselere dön</a>
+  </div>
+
+  <div id="stock-content">
+    <p class="muted">Yükleniyor…</p>
+  </div>
+</section>
+
+<script>
+const SYMBOL = "{{ symbol }}";
+
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+function fmtChange(pct) {
+  if (pct === null || pct === undefined) return '<span class="muted">—</span>';
+  const cls = pct > 0 ? 'pos' : (pct < 0 ? 'neg' : 'flat');
+  const sign = pct > 0 ? '+' : '';
+  return `<span class="change ${cls}">${sign}${pct.toFixed(2)}%</span>`;
+}
+
+function fmtNum(v, opts) {
+  if (v === null || v === undefined) return '—';
+  return v.toLocaleString('tr-TR', opts || {maximumFractionDigits: 2});
+}
+
+const TREND_LABELS = {yukari: 'Yukarı trend', asagi: 'Aşağı trend', notr: 'Nötr', yetersiz_veri: 'Yetersiz veri'};
+const RSI_LABELS = {asiri_satim: 'Aşırı satım', asiri_alim: 'Aşırı alım', notr: 'Nötr', yetersiz_veri: 'Yetersiz veri'};
+
+async function loadDetail() {
+  const el = document.getElementById('stock-content');
+  try {
+    const res = await fetch(`/api/stocks/${SYMBOL}/detail`);
+    const d = await res.json();
+    document.getElementById('stock-title').textContent = `${d.symbol} — ${d.name}`;
+
+    let html = '';
+
+    // Teknik sinyaller
+    html += '<div class="cards">';
+    if (d.signals && d.signals.last_close !== null) {
+      const s = d.signals;
+      html += `
+        <div class="card">
+          <h3>Son Kapanış</h3>
+          <div class="price-row"><span class="price">${fmtNum(s.last_close, {maximumFractionDigits: 4})}</span>${fmtChange(s.change_pct_1d)}</div>
+          <p class="muted small">TRY</p>
+        </div>
+        <div class="card">
+          <h3>Trend</h3>
+          <p>${TREND_LABELS[s.trend] || s.trend}</p>
+          <p class="muted small">MA50: ${fmtNum(s.ma50, {maximumFractionDigits: 4})} · MA200: ${fmtNum(s.ma200, {maximumFractionDigits: 4})}</p>
+        </div>
+        <div class="card">
+          <h3>RSI(14)</h3>
+          <p>${s.rsi14 !== null ? s.rsi14.toFixed(1) : '—'} <span class="muted small">${RSI_LABELS[s.rsi_signal] || ''}</span></p>
+        </div>
+        <div class="card">
+          <h3>Volatilite (ATR%)</h3>
+          <p>${s.atr_pct !== null ? '%' + s.atr_pct.toFixed(2) : '—'}</p>
+        </div>
+      `;
+    } else {
+      html += `<div class="card"><h3>Teknik Sinyaller</h3><p class="muted small">Henüz fiyat verisi çekilmedi. Panelden "Şimdi Veri Çek" ile başlatabilirsiniz (bu hisse izleme listenizdeyse dahil edilir).</p></div>`;
+    }
+    html += '</div>';
+
+    // Temel veriler
+    html += '<h2>Temel Veriler</h2><div class="cards">';
+    if (d.fundamentals) {
+      const f = d.fundamentals;
+      html += `
+        <div class="card"><h3>Piyasa Değeri</h3><p>${f.market_cap ? fmtNum(f.market_cap / 1e9, {maximumFractionDigits: 1}) + ' Milyar TRY' : '—'}</p></div>
+        <div class="card"><h3>F/K</h3><p>${fmtNum(f.pe_ratio)}</p></div>
+        <div class="card"><h3>P/B</h3><p>${fmtNum(f.pb_ratio)}</p></div>
+        <div class="card"><h3>52 Hafta Aralığı</h3><p>${fmtNum(f.year_low)} — ${fmtNum(f.year_high)}</p></div>
+        <div class="card"><h3>Halka Açıklık</h3><p>${f.free_float !== null && f.free_float !== undefined ? '%' + f.free_float : '—'}</p></div>
+        <div class="card"><h3>Yabancı Oranı</h3><p>${f.foreign_ratio !== null && f.foreign_ratio !== undefined ? '%' + f.foreign_ratio : '—'}</p></div>
+      `;
+    } else {
+      html += '<p class="muted small">Temel veriler yüklenemedi.</p>';
+    }
+    html += '</div>';
+
+    // KAP haberleri
+    html += '<h2>KAP Bildirimleri (Son)</h2>';
+    if (d.news && d.news.length) {
+      html += '<div class="news-list">' + d.news.map(n => `
+        <a class="news-item" href="${n.url}" target="_blank" rel="noopener noreferrer">
+          <div class="news-source">${n.published_at ? n.published_at.slice(0, 10) : ''}</div>
+          <div class="news-title">${escapeHtml(n.title)}</div>
+          <div></div>
+        </a>
+      `).join('') + '</div>';
+    } else {
+      html += '<p class="muted small">KAP bildirimi bulunamadı.</p>';
+    }
+
+    el.innerHTML = html;
+  } catch (e) {
+    el.innerHTML = '<p class="muted">Hisse detayı yüklenemedi.</p>';
+  }
+}
+
+loadDetail();
+</script>
+{% endblock %}

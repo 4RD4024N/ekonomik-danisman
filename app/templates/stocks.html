@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Hisseler — Ekonomik Danışman{% endblock %}
+{% block content %}
+<section class="hero-notice">
+  ⚠️ <strong>Yatırım tavsiyesi değildir.</strong> Aşağıdaki veriler bilgilendirme
+  amaçlıdır.
+</section>
+
+<section>
+  <h1>BIST Hisseleri</h1>
+  <p class="muted small">
+    Şirket ismiyle (ör. "aselsan") veya sembolle (ör. "THYAO", "THY") arayıp izleme
+    listenize ekleyin. Eklenen hisseler diğer tüm enstrümanlar gibi günlük veri çekimine,
+    teknik sinyallere ve analiz raporuna dahil olur.
+  </p>
+
+  <div class="search-box">
+    <input type="text" id="search-input" placeholder="Şirket ismi veya sembol yazın (ör. aselsan, THY, garanti)…" autocomplete="off" />
+  </div>
+  <div id="search-results" class="search-results"></div>
+
+  <h2>İzleme Listeniz</h2>
+  <div id="watched-list" class="cards">
+    <p class="muted">Yükleniyor…</p>
+  </div>
+</section>
+
+<script>
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+let searchTimeout = null;
+
+function onSearchInput() {
+  clearTimeout(searchTimeout);
+  const q = document.getElementById('search-input').value.trim();
+  const el = document.getElementById('search-results');
+  if (q.length < 2) {
+    el.innerHTML = '';
+    return;
+  }
+  searchTimeout = setTimeout(() => runSearch(q), 300);
+}
+
+async function runSearch(q) {
+  const el = document.getElementById('search-results');
+  el.innerHTML = '<p class="muted small">Aranıyor…</p>';
+  try {
+    const res = await fetch(`/api/stocks/search?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    if (!data.items.length) {
+      el.innerHTML = '<p class="muted small">Sonuç bulunamadı.</p>';
+      return;
+    }
+    el.innerHTML = data.items.map(i => `
+      <div class="search-result-row">
+        <div>
+          <strong>${escapeHtml(i.symbol)}</strong>
+          <span class="muted small">${escapeHtml(i.name)}</span>
+        </div>
+        ${i.already_added
+          ? '<span class="muted small">✓ Eklendi</span>'
+          : `<button onclick="addStock('${i.symbol}', '${escapeHtml(i.name).replace(/'/g, "\\'")}')">Ekle</button>`}
+      </div>
+    `).join('');
+  } catch (e) {
+    el.innerHTML = '<p class="muted small">Arama başarısız oldu.</p>';
+  }
+}
+
+async function addStock(symbol, name) {
+  try {
+    await fetch('/api/stocks/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol, name })
+    });
+    document.getElementById('search-input').value = '';
+    document.getElementById('search-results').innerHTML = '';
+    await loadWatched();
+  } catch (e) { /* sessiz geç */ }
+}
+
+async function removeStock(symbol) {
+  if (!confirm(`${symbol} izleme listenizden çıkarılsın mı?`)) return;
+  try {
+    await fetch(`/api/stocks/${symbol}`, { method: 'DELETE' });
+    await loadWatched();
+  } catch (e) { /* sessiz geç */ }
+}
+
+async function loadWatched() {
+  const el = document.getElementById('watched-list');
+  try {
+    const res = await fetch('/api/stocks/watched');
+    const data = await res.json();
+    if (!data.items.length) {
+      el.innerHTML = '<p class="muted">Henüz hisse eklenmedi. Yukarıdan arayıp ekleyebilirsiniz.</p>';
+      return;
+    }
+    el.innerHTML = data.items.map(i => `
+      <div class="card">
+        <h3><a href="/stocks/${i.symbol}">${escapeHtml(i.symbol)}</a></h3>
+        <p class="muted small">${escapeHtml(i.name)}</p>
+        <button onclick="removeStock('${i.symbol}')" style="background:transparent;border:1px solid var(--border);padding:4px 10px;margin-top:8px;">Çıkar</button>
+      </div>
+    `).join('');
+  } catch (e) {
+    el.innerHTML = '<p class="muted">Yüklenemedi.</p>';
+  }
+}
+
+document.getElementById('search-input').addEventListener('input', onSearchInput);
+loadWatched();
+</script>
+{% endblock %}

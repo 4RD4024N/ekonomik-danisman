@@ -252,3 +252,40 @@ nav a:hover { color: var(--text); }
   cursor: pointer;
 }
 .disclaimer-form button:hover { opacity: 0.9; }
+
+.search-box { margin-top: 16px; }
+.search-box input {
+  width: 100%;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+.search-box input:focus { outline: none; border-color: var(--accent); }
+
+.search-results {
+  margin-top: 8px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.search-result-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.search-result-row:last-child { border-bottom: none; }
+.search-result-row button {
+  background: var(--accent);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.search-result-row strong { margin-right: 8px; }

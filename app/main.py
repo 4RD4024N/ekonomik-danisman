@@ -19,6 +19,7 @@ from app.api.routes_analysis import router as analysis_router
 from app.api.routes_dashboard import router as dashboard_router
 from app.api.routes_portfolio import router as portfolio_router
 from app.api.routes_settings import router as settings_router
+from app.api.routes_stocks import router as stocks_router
 from app.config import BASE_DIR, get_settings
 from app.db import engine, init_db
 from app.models import DisclaimerAck
@@ -54,6 +55,7 @@ app.include_router(dashboard_router)
 app.include_router(settings_router)
 app.include_router(analysis_router)
 app.include_router(portfolio_router)
+app.include_router(stocks_router)
 
 DISCLAIMER_VERSION = "1"
 
@@ -96,6 +98,16 @@ def disclaimer_accept():
         session.add(DisclaimerAck(version=DISCLAIMER_VERSION))
         session.commit()
     return RedirectResponse(url="/", status_code=303)
+
+
+@app.get("/stocks")
+def stocks_page(request: Request):
+    return templates.TemplateResponse(request=request, name="stocks.html", context={})
+
+
+@app.get("/stocks/{symbol}")
+def stock_detail_page(request: Request, symbol: str):
+    return templates.TemplateResponse(request=request, name="stock_detail.html", context={"symbol": symbol.upper()})
 
 
 @app.get("/portfolio")
