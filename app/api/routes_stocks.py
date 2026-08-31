@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.analysis.indicators import compute_signals
+from app.analysis.llm_stock_synthesis import run_stock_synthesis
 from app.analysis.stock_stance import compute_stance
 from app.db import engine
 from app.ingestion import market_borsapy
@@ -106,6 +107,24 @@ def list_watched_stocks():
         }
 
 
+def _compute_signals_and_stance(session: Session, instrument: Instrument):
+    """Hem /detail hem /ai-synthesis endpoint'lerinde kullanılan ortak hesaplama."""
+    sig = compute_signals(session, instrument)
+    signals = {
+        "last_close": sig.last_close,
+        "change_pct_1d": sig.change_pct_1d,
+        "trend": sig.trend,
+        "ma50": sig.ma50,
+        "ma200": sig.ma200,
+        "rsi14": sig.rsi14,
+        "rsi_signal": sig.rsi_signal,
+        "macd_cross": sig.macd_cross,
+        "atr_pct": sig.atr_pct,
+    }
+    stance_obj = compute_stance(session, sig, instrument.symbol, instrument.name, instrument.asset_class)
+    return signals, stance_obj
+
+
 @router.get("/{symbol}/detail")
 def stock_detail(symbol: str):
     """Bir hissenin detay sayfası: teknik sinyaller (varsa, DB'den) + temel veriler +
@@ -117,24 +136,16 @@ def stock_detail(symbol: str):
         signals = None
         stance = None
         if instrument is not None:
-            sig = compute_signals(session, instrument)
-            signals = {
-                "last_close": sig.last_close,
-                "change_pct_1d": sig.change_pct_1d,
-                "trend": sig.trend,
-                "ma50": sig.ma50,
-                "ma200": sig.ma200,
-                "rsi14": sig.rsi14,
-                "rsi_signal": sig.rsi_signal,
-                "macd_cross": sig.macd_cross,
-                "atr_pct": sig.atr_pct,
-            }
-            st = compute_stance(sig)
+            signals, stance_obj = _compute_signals_and_stance(session, instrument)
             stance = {
-                "outlook": st.outlook,
-                "outlook_label": st.outlook_label,
-                "reasons": st.reasons,
-                "counter_points": st.counter_points,
+                "outlook": stance_obj.outlook,
+                "outlook_label": stance_obj.outlook_label,
+                "reasons": stance_obj.reasons,
+                "counter_points": stance_obj.counter_points,
+                "related_news": [
+                    {"title": n.title, "source": n.source, "url": n.url, "published_at": n.published_at}
+                    for n in stance_obj.related_news
+                ],
             }
 
     fundamentals = market_borsapy.fetch_fundamentals(symbol)
@@ -149,4 +160,31 @@ def stock_detail(symbol: str):
         "stance": stance,
         "fundamentals": fundamentals,
         "news": news,
+    }
+
+
+@router.post("/{symbol}/ai-synthesis")
+def stock_ai_synthesis(symbol: str):
+    """İsteğe bağlı LLM derinleştirmesi — kullanıcı tıkladığında çalışır (otomatik değil).
+    stock_stance.py'nin deterministik görünümünü niteliksel bir yorumla zenginleştirir.
+    API anahtarı yoksa/bütçe aşıldıysa/hata olursa 'reason' alanıyla birlikte llm=None döner
+    — bu bir hata değil, sistem deterministik görünümle çalışmaya devam eder."""
+    symbol = symbol.strip().upper()
+
+    with Session(engine) as session:
+        instrument = session.exec(select(Instrument).where(Instrument.symbol == symbol)).first()
+        if instrument is None:
+            raise HTTPException(404, "Bu hisse izleme listenizde değil — önce /stocks üzerinden ekleyin.")
+
+        signals, stance_obj = _compute_signals_and_stance(session, instrument)
+        kap_news = market_borsapy.fetch_company_news(symbol, limit=10)
+
+        llm_result, reason = run_stock_synthesis(
+            session, symbol, instrument.name, instrument.asset_class, signals, stance_obj, kap_news
+        )
+
+    return {
+        "symbol": symbol,
+        "llm": llm_result.model_dump() if llm_result else None,
+        "reason": reason,
     }

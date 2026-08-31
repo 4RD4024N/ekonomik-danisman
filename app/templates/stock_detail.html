@@ -69,17 +69,26 @@ async function loadDetail() {
 
     let html = '';
 
-    // Teknik görünüm (deterministik, kural tabanlı — emir değil, gözlem+gerekçe)
+    // Teknik görünüm (deterministik, kural tabanlı — makro rejim dahil — emir değil, gözlem+gerekçe)
     if (d.stance) {
       const st = d.stance;
       const cls = OUTLOOK_CLASS[st.outlook] || 'flat';
       html += `
         <div class="card stance-card">
-          <h3>Teknik Görünüm <span class="change ${cls}">${escapeHtml(st.outlook_label)}</span></h3>
-          <p class="muted small">Bu görünüm kural tabanlı teknik göstergelerden üretilir; bir alım/satım
-          önerisi değildir, yalnızca mevcut sinyallerin özetidir.</p>
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+            <h3>Teknik Görünüm <span class="change ${cls}">${escapeHtml(st.outlook_label)}</span></h3>
+            <button id="ai-synthesis-btn" onclick="requestAiSynthesis()" style="background:var(--accent);color:white;border:none;border-radius:6px;padding:6px 14px;font-size:0.85rem;cursor:pointer;">🤖 İncele (AI)</button>
+          </div>
+          <p class="muted small">Bu görünüm kural tabanlı teknik göstergeler + güncel faiz/risk iştahı
+          (makro rejim) verilerinden üretilir; bir alım/satım önerisi değildir, yalnızca mevcut
+          sinyallerin özetidir.</p>
           ${st.reasons.length ? '<div class="stance-list">' + st.reasons.map(r => `<div>✅ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
           ${st.counter_points.length ? '<div class="stance-list">' + st.counter_points.map(r => `<div>⚠️ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
+          ${st.related_news.length ? `
+            <h4 style="margin-top:16px; margin-bottom:6px; font-size:0.85rem; color:var(--muted);">İlgili Güncel Haberler</h4>
+            <div class="stance-list">${st.related_news.map(n => `<div>📰 <a href="${n.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.title)}</a> <span class="muted small">(${escapeHtml(n.source)})</span></div>`).join('')}</div>
+          ` : '<p class="muted small" style="margin-top:12px;">Güncel haber akışında bu hisseyle doğrudan ilişkili bir haber bulunamadı.</p>'}
+          <div id="ai-synthesis-result"></div>
         </div>
       `;
     }
@@ -147,6 +156,44 @@ async function loadDetail() {
     el.innerHTML = html;
   } catch (e) {
     el.innerHTML = '<p class="muted">Hisse detayı yüklenemedi.</p>';
+  }
+}
+
+async function requestAiSynthesis() {
+  const btn = document.getElementById('ai-synthesis-btn');
+  const el = document.getElementById('ai-synthesis-result');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analiz ediliyor…';
+  el.innerHTML = '';
+  try {
+    const res = await fetch(`/api/stocks/${SYMBOL}/ai-synthesis`, { method: 'POST' });
+    const data = await res.json();
+    if (!data.llm) {
+      const reasons = {
+        no_api_key: 'ANTHROPIC_API_KEY tanımlı değil',
+        budget_exceeded: 'aylık LLM bütçesi aşıldı',
+        request_failed: 'LLM isteği başarısız oldu',
+        parse_failed: 'LLM yanıtı işlenemedi',
+      };
+      el.innerHTML = `<p class="muted small" style="margin-top:16px;">AI sentezi alınamadı (${reasons[data.reason] || data.reason}). Deterministik görünüm yukarıda geçerliliğini koruyor.</p>`;
+      return;
+    }
+    const llm = data.llm;
+    el.innerHTML = `
+      <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border);">
+        <h4 style="font-size:0.9rem; margin-bottom:8px;">🤖 AI Sentezi</h4>
+        <p style="font-size:0.9rem; line-height:1.6;">${escapeHtml(llm.outlook_summary)}</p>
+        ${llm.drivers.length ? '<div class="stance-list">' + llm.drivers.map(r => `<div>✅ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
+        ${llm.risks.length ? '<div class="stance-list">' + llm.risks.map(r => `<div>⚠️ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
+        <p class="muted small" style="margin-top:10px;">${escapeHtml(llm.relevant_news_summary)}</p>
+        <p class="muted small" style="margin-top:6px; font-style:italic;">${escapeHtml(llm.uncertainty_note)}</p>
+      </div>
+    `;
+  } catch (e) {
+    el.innerHTML = '<p class="muted small">AI sentezi sırasında hata oluştu.</p>';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🤖 İncele (AI)';
   }
 }
 

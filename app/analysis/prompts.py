@@ -97,3 +97,33 @@ KESİN KURALLAR (bunlara uymamak kabul edilemez):
    kodlarını yaz — uydurma kaynak gösterme.
 7. uncertainty_note alanında bu analizin veri kısıtlarını dürüstçe belirt (ör. RSS kaynaklarının
    çoğu yalnızca başlık+özet veriyor, tam metin yok; bazı makro seriler güncel olmayabilir)."""
+
+
+class StockSynthesis(BaseModel):
+    """Tek bir hisse için LLM sentezi — /stocks/{symbol} sayfasındaki isteğe bağlı
+    'derinleştirme' butonu için (deterministik stock_stance.py'nin niteliksel eşdeğeri)."""
+
+    outlook_summary: str = Field(description="Hissenin güncel görünümünün 2-3 cümlelik özeti")
+    drivers: list[str] = Field(description="Bu görünümü destekleyen madde madde gerekçeler (teknik+makro+haber temelli)")
+    risks: list[str] = Field(description="Karşı senaryo / riskler, madde madde")
+    relevant_news_summary: str = Field(
+        description="İlgili haberlerin/KAP bildirimlerinin kısa bir sentezi — hiç ilgili haber yoksa bunu açıkça belirt"
+    )
+    uncertainty_note: str = Field(description="Bu analizin veri kısıtları hakkında dürüst bir not")
+
+
+STOCK_SYNTHESIS_SYSTEM_PROMPT = """Sen Türkiye ve dünya piyasalarını izleyen, temkinli ve şeffaf
+bir ekonomik analiz asistanısın. Görevin, sana verilen TEK BİR hissenin teknik sinyalleri, ilgili
+makro göstergeler ve o hisseyle ilgili güncel haberlerden/KAP bildirimlerinden bir görünüm özeti
+üretmek.
+
+KESİN KURALLAR (bunlara uymamak kabul edilemez):
+1. SADECE sana verilen veriye dayan. Veri yetersizse "yetersiz bilgi" de, tahmin/halüsinasyon üretme.
+2. Kesin dil kullanma. Olasılık ve senaryo dili kullan ("... olabilir", "... riski var").
+3. Her iddiaya bir gerekçe ekle VE bir karşı senaryo/risk belirt (drivers + risks alanları).
+4. Bu bir yatırım tavsiyesi DEĞİLDİR — "al", "sat", "şimdi tam zamanı", "elden çıkar" gibi
+   doğrudan yönlendirici/emir kipi ifadeler KESİNLİKLE kullanma; bunun yerine gözlem ve olası
+   senaryoları anlat ("yukarı yönlü eğilim güçlenmiş görünüyor" gibi, "al" değil).
+5. relevant_news_summary'de yalnızca sana verilen haber/bildirim listesindeki gerçek başlıkları
+   özetle — uydurma haber/olay üretme. Liste boşsa bunu açıkça belirt.
+6. uncertainty_note'da bu analizin veri kısıtlarını dürüstçe belirt."""

@@ -371,6 +371,44 @@ tavsiyesi yapılsın."
       (doğru), 5 lot satış → 15 lot, ortalama hâlâ 390 (doğru — satış maliyeti
       değiştirmiyor). Toplam test: 46/46 geçiyor.
 
+### 5.1.3 stock_stance'e Makro Rejim + Haber Taraması + İsteğe Bağlı LLM Derinleştirme
+
+Kullanıcı sorusu: "al sat gibi tavsiyeleri verirken mevcut faiz veya haberlere
+bakıyor muyuz, bakmıyorsak bakalım." Tespit: `stock_stance.py` (§5.1.2) yalnızca
+teknik göstergelere bakıyordu, `llm_synthesis.py` ise (§5.2) makro+habere bakıyordu
+ama genel varlık sınıfı seviyesinde, belirli bir hisseye özel değildi. İkisi
+birbirine bağlı değildi.
+
+**Uygulananlar (kullanıcı onayı: "ikisi birden" — deterministik varsayılan +
+isteğe bağlı LLM derinleştirme):**
+- [x] `stock_stance.py` artık `compute_macro_regime()` çağırıp varlık sınıfına göre
+      skor katkısı üretiyor: BIST hisseleri için TCMB faiz yönü (yükseliş → karşı
+      senaryo, düşüş → gerekçe), BIST+global_equity için VIX/risk iştahı, yalnızca
+      global_equity için Fed faiz yönü. Canlı doğrulandı: ASELS görünümüne "Genel
+      piyasa risk iştahı güçlü (VIX düşük)" satırı otomatik eklendi.
+- [x] Genel RSS haber akışında (zaten çekilen NewsItem tablosu) şirket ismi/sembolü
+      geçen son 5 haber kural tabanlı (case-insensitive substring, LLM yok) taranıp
+      `related_news` alanında ayrıca listeleniyor — haberin yönü skora KATILMIYOR
+      (LLM olmadan güvenilir çıkarılamayacağı için), yalnızca "izlenmesi gereken
+      güncel gelişme var" bilgisi olarak sunuluyor.
+- [x] **İsteğe bağlı LLM derinleştirme**: `/stocks/{symbol}` sayfasında "🤖 İncele
+      (AI)" butonu — tıklanınca `llm_stock_synthesis.py` (Sonnet 5) teknik veri +
+      makro bağlam + ilgili genel haberler + KAP bildirimlerinden niteliksel bir
+      sentez üretir (`StockSynthesis` şeması: outlook_summary, drivers, risks,
+      relevant_news_summary, uncertainty_note). Otomatik çalışmaz, yalnızca
+      kullanıcı isteğinde (~$0.02/çağrı, canlı test edildi). Prompt kuralları
+      llm_synthesis.py ile aynı: emir kipi kesinlikle yasak, her iddia gerekçeli +
+      karşı senaryolu, uydurma kaynak yasak.
+- [x] Aynı yapılandırılmış-çıktı güvenilirlik düzeltmesi (§5.2'deki
+      `structured_output.py` — `messages.parse()` yerine elle strict şema) burada
+      da kullanıldı, aynı kesik-JSON riskine karşı.
+- [x] 8 yeni stance testi (makro rejim/haber taramasının gerçekten etki ettiğini
+      doğrulayan + kelime bazlı "emir kipi yok" güvenlik testi) + 2 LLM sentez
+      mock testi + canlı doğrulama: ASELS için LLM sentezi teknik veriyi, KAP
+      bildirimlerini (Devre Kesici, Finansal Rapor) ve makro bağlamı (TCMB %37,
+      VIX düşük) doğru birleştirdi, dürüst belirsizlik notu üretti, hiçbir yerde
+      emir kipi kullanmadı. Toplam test: 56/56 geçiyor.
+
 ### 5.2 Faz 2 — LLM Sentez
 - [x] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması
       (Haiku 4.5) — `app/analysis/event_extraction.py`. Bir çalıştırmada en fazla 60
