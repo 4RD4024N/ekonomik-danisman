@@ -265,8 +265,12 @@ tehlikesi, girdi kalitesine çok bağımlı (RSS başlık-only ise sığ kalır)
       korelasyon uyarıları (DXY↔altın/EM, petrol↔TR, USD/TRY momentum, BTC risk iştahı)
       — `app/analysis/{indicators,macro_regime,correlations,report}.py`. 8 birim testiyle
       ve canlı çalıştırmada doğrulandı.
-- [ ] Portföy modülü: pozisyon girişi (varlık, miktar, maliyet, para birimi), güncel değerleme, dağılım grafiği (Faz 1d)
-- [x] Dashboard: piyasa özeti + makro gösterge kartları + son haberler listesi (portföy Faz 1d'de eklenecek)
+- [x] Portföy modülü: pozisyon CRUD (izlenen enstrümandan veya serbest isimle — ör.
+      mevduat), güncel fiyatla değerleme (K/Z, %), varlık sınıfı dağılım grafiği
+      (Chart.js, doughnut) — `app/api/routes_portfolio.py`, `/portfolio`. Fiyatı
+      olmayan pozisyonlar (manuel etiketli) toplamda yanıltıcı sonuç vermesin diye
+      "kısmen fiyatlı" durumda toplam K/Z bilerek `null` döner. 6 birim testi.
+- [x] Dashboard: piyasa özeti + makro gösterge kartları + son haberler listesi
 - [x] Rapor sayfası (`/analysis`): "Piyasa Durumu" — sayısal özet tablo + makro rejim +
       korelasyon uyarıları, disclaimer başta/sonda, minimal markdown->HTML render
       (harici kütüphane yok). LLM sentezi Faz 2'de bu raporun üzerine eklenecek.
@@ -275,9 +279,16 @@ tehlikesi, girdi kalitesine çok bağımlı (RSS başlık-only ise sığ kalır)
       (yalnızca veri çeker, rapor üretmez — DB şişmesin diye) — `app/scheduler.py`, `/settings`
 - [x] Manuel "Şimdi Veri Çek" (dashboard) + "Şimdi Analiz Et" (/analysis) butonları — ikisi
       ayrı: analiz mevcut veritabanı verisinden hızlıca üretilir, yeniden veri çekmez
-- [x] Ayarlar sayfası (zamanlama) — izlenen enstrümanlar/RSS kaynakları yönetimi Faz 1b/1d'de eklenecek
+- [x] Ayarlar sayfası: zamanlama (günlük saat + aralıklı güncelleme) yapılmış durumda.
+      İzlenen enstrüman listesi/RSS kaynakları şu an yalnızca kod içinde (seed.py,
+      news_rss.py) tanımlı; bunları UI'dan düzenleme Faz 3'e ertelendi (§ 9 Faz 3'e not
+      düşüldü) — MVP için sabit, iyi seçilmiş bir varsayılan liste yeterli görüldü.
 - [x] İlk açılış disclaimer modal + kabul kaydı
 - [x] SQLite şema + init (`create_all` — basit MVP için Alembic yerine yeterli)
+
+**→ Faz 1 (LLM'siz MVP) tamamlandı.** Tüm maddeler canlı çalıştırmada uçtan uca
+doğrulandı: piyasa 11/11, makro 8/8, haber 16/16 kaynak; deterministik rapor ve
+portföy değerlemesi doğru sonuç üretiyor. Toplam 20/20 birim testi geçiyor.
 
 ### 5.2 Faz 2 — LLM Sentez
 - [ ] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması (kural + Haiku)
@@ -298,6 +309,8 @@ tehlikesi, girdi kalitesine çok bağımlı (RSS başlık-only ise sığ kalır)
 - [ ] Senaryo analizi: "Fed 50bp indirirse portföyüme etkisi" — LLM what-if
 - [ ] Çoklu portföy / hesap
 - [ ] PDF rapor dışa aktarma
+- [ ] İzlenen enstrüman listesi ve RSS kaynaklarını Ayarlar sayfasından ekleme/çıkarma
+      (şu an Faz 1'de kod içinde sabit — seed.py, news_rss.py)
 
 ### 5.4 Fonksiyonel Olmayan Gereksinimler
 - **Gizlilik:** Tüm portföy/veri localde SQLite'ta. Dışarı sadece: veri sağlayıcı API çağrıları
