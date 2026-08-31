@@ -16,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 
 from app.api.routes_analysis import router as analysis_router
+from app.api.routes_backtest import router as backtest_router
 from app.api.routes_dashboard import router as dashboard_router
 from app.api.routes_portfolio import router as portfolio_router
 from app.api.routes_settings import router as settings_router
@@ -56,6 +57,7 @@ app.include_router(settings_router)
 app.include_router(analysis_router)
 app.include_router(portfolio_router)
 app.include_router(stocks_router)
+app.include_router(backtest_router)
 
 DISCLAIMER_VERSION = "1"
 
@@ -118,6 +120,11 @@ def portfolio_page(request: Request):
 @app.get("/analysis")
 def analysis_page(request: Request):
     return templates.TemplateResponse(request=request, name="analysis.html", context={})
+
+
+@app.get("/backtest")
+def backtest_page(request: Request):
+    return templates.TemplateResponse(request=request, name="backtest.html", context={})
 
 
 @app.get("/settings")

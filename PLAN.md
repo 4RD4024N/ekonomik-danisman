@@ -447,7 +447,20 @@ Canlı çalıştırmada gerçek Claude API ile uçtan uca doğrulandı (~$0.16 m
 60 haber sınıflama + 1 tam sentez).
 
 ### 5.3 Faz 3 — İleri (opsiyonel)
-- [ ] Backtest: deterministik sinyallerin geçmiş performansı
+- [x] **Backtest** (kullanıcı talebi): `app/analysis/backtest.py` — "olay çalışması"
+      (event study) yöntemi: her sinyal tipinin (RSI aşırı alım/satım, MACD yukarı/
+      aşağı kesim, golden/death cross, "yukarı trend başlangıcı") izlenen tüm
+      enstrümanların geçmiş verisinde tetiklendiği her anı bulur, 5/10/20 gün sonraki
+      getiriyi hesaplar, başarı oranı (getiri>0 yüzdesi) + ortalama/medyan getiri
+      üretir. Gerçek bir alım-satım simülasyonu DEĞİL (komisyon/kayma yok) — yalnızca
+      sinyalin tarihsel davranışının şeffaf özeti. Örnek sayısı `MIN_SAMPLES=5`'in
+      altındaysa sonuç `null` döner (istatistiksel gürültü anlamlı sinyal gibi
+      gösterilmez — canlı testte doğrulandı: XU100 tek başına çoğu sinyalde
+      yetersiz örnekle `null` döndü, 11 enstrüman birleşiminde ise MACD aşağı
+      kesim sonrası 10 gün için 45 örnek/%77.8 başarı oranı gibi anlamlı sonuçlar
+      çıktı). `/backtest` sayfası: genel özet (tüm enstrümanlar birleşik) +
+      enstrüman bazlı detay seçici. 9 test (7 motor + 2 API, `_raw_returns` iç
+      alanının JSON'a sızmadığını doğrulayan test dahil).
 - [ ] Kural tabanlı uyarılar: "USD/TRY %2 hareket etti", "VIX 30'u geçti", "portföyde X hissesi hakkında yüksek önemli haber"
 - [ ] Bildirim: masaüstü notification / e-posta (localde SMTP) / Telegram bot
 - [ ] Ücretli veri kaynağı entegrasyonu (config'ten aç/kapa)
