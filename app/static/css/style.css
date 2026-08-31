@@ -164,6 +164,31 @@ nav a:hover { color: var(--text); }
   .news-item { grid-template-columns: 1fr; gap: 4px; }
 }
 
+#report-container {
+  margin-top: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px 24px;
+}
+#report-container h1 { font-size: 1.3rem; margin-top: 0; }
+#report-container h2 { font-size: 1.05rem; margin-top: 24px; border-top: 1px solid var(--border); padding-top: 16px; }
+#report-container h2:first-of-type { border-top: none; padding-top: 0; }
+#report-container p { line-height: 1.6; }
+#report-container hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+#report-container .md-li { margin: 4px 0 4px 8px; line-height: 1.5; }
+.report-meta { margin-bottom: 12px; }
+
+.table-wrap { overflow-x: auto; margin: 12px 0; }
+.table-wrap table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.table-wrap th, .table-wrap td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.table-wrap th { color: var(--muted); font-weight: 600; }
+
 .card {
   background: var(--panel);
   border: 1px solid var(--border);

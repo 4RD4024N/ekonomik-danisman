@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Analiz — Ekonomik Danışman{% endblock %}
+{% block content %}
+<section class="hero-notice">
+  ⚠️ <strong>Yatırım tavsiyesi değildir.</strong> Bu sayfadaki tüm içerik bilgilendirme
+  amaçlıdır; deterministik kurallardan üretilmiştir (henüz LLM sentezi içermez, Faz 2'de
+  eklenecek).
+</section>
+
+<section>
+  <div class="panel-header">
+    <h1>Analiz</h1>
+    <button id="analyze-btn" onclick="runAnalysis()">📊 Şimdi Analiz Et</button>
+  </div>
+  <p id="analysis-status" class="muted small"></p>
+
+  <div id="report-container">
+    <p class="muted">Henüz rapor yok. "Şimdi Analiz Et" ile mevcut veriden bir rapor üretebilir
+    veya en son üretilmiş raporu bekleyebilirsiniz (sayfa açılışında otomatik yüklenir).</p>
+  </div>
+</section>
+
+<script>
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+// Basit bir markdown -> HTML dönüştürücü (tablo, başlık, liste, kalın metin, yatay çizgi).
+// Harici kütüphane gerektirmemesi için kasıtlı olarak minimal tutuldu.
+function renderMarkdown(md) {
+  const lines = md.split('\n');
+  let html = '';
+  let inTable = false;
+  let tableRows = [];
+
+  function flushTable() {
+    if (!tableRows.length) return;
+    const [headerLine, sepLine, ...bodyLines] = tableRows;
+    const headers = headerLine.split('|').map(s => s.trim()).filter(Boolean);
+    html += '<div class="table-wrap"><table><thead><tr>' +
+      headers.map(h => `<th>${escapeHtml(h)}</th>`).join('') + '</tr></thead><tbody>';
+    for (const row of bodyLines) {
+      const cells = row.split('|').map(s => s.trim()).filter((_, i, arr) => !(i === 0 && arr[i] === '') && !(i === arr.length - 1 && arr[i] === ''));
+      html += '<tr>' + cells.map(c => `<td>${escapeHtml(c)}</td>`).join('') + '</tr>';
+    }
+    html += '</tbody></table></div>';
+    tableRows = [];
+  }
+
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (line.startsWith('|')) {
+      inTable = true;
+      tableRows.push(line);
+      continue;
+    } else if (inTable) {
+      flushTable();
+      inTable = false;
+    }
+
+    if (line.startsWith('# ')) html += `<h1>${escapeHtml(line.slice(2))}</h1>`;
+    else if (line.startsWith('## ')) html += `<h2>${escapeHtml(line.slice(3))}</h2>`;
+    else if (line.startsWith('### ')) html += `<h3>${escapeHtml(line.slice(4))}</h3>`;
+    else if (line === '---') html += '<hr>';
+    else if (line.startsWith('- ')) html += `<div class="md-li">• ${inlineMd(line.slice(2))}</div>`;
+    else if (line.trim() === '') html += '';
+    else html += `<p>${inlineMd(line)}</p>`;
+  }
+  flushTable();
+  return html;
+}
+
+function inlineMd(text) {
+  let escaped = escapeHtml(text);
+  escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  return escaped;
+}
+
+async function loadLatest() {
+  const el = document.getElementById('report-container');
+  try {
+    const res = await fetch('/api/analysis/latest');
+    const data = await res.json();
+    if (!data.exists) return;
+    el.innerHTML = `<div class="report-meta muted small">Son üretim: ${data.created_at.replace('T', ' ').slice(0, 16)} UTC · tür: ${data.type}</div>` +
+      renderMarkdown(data.markdown_report);
+  } catch (e) {
+    // sessiz geç — sayfa ilk açılışta rapor olmayabilir
+  }
+}
+
+async function runAnalysis() {
+  const btn = document.getElementById('analyze-btn');
+  const status = document.getElementById('analysis-status');
+  const el = document.getElementById('report-container');
+  btn.disabled = true;
+  status.textContent = 'Analiz üretiliyor… (mevcut veritabanı verisinden, yeni veri çekmez)';
+  try {
+    const res = await fetch('/api/analysis/run', { method: 'POST' });
+    const data = await res.json();
+    status.textContent = `Tamamlandı: ${data.created_at.replace('T', ' ').slice(0, 16)} UTC`;
+    el.innerHTML = `<div class="report-meta muted small">Şimdi üretildi</div>` + renderMarkdown(data.markdown_report);
+  } catch (e) {
+    status.textContent = 'Analiz üretme sırasında hata oluştu.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+loadLatest();
+</script>
+{% endblock %}

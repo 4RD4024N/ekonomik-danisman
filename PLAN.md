@@ -260,12 +260,21 @@ tehlikesi, girdi kalitesine çok bağımlı (RSS başlık-only ise sığ kalır)
 - [x] Haber ingestion: 16 RSS kaynağından (global + TR + kripto + jeopolitik, bkz. Ek A)
       başlık+özet+link toplama, SQLite'a yazma, hash bazlı de-dup — `app/ingestion/news_rss.py`,
       `news_registry.py`. Canlı doğrulandı: 16/16 kaynak başarılı.
-- [ ] Deterministik analiz motoru: teknik göstergeler + makro rejim + korelasyon uyarıları (Faz 1c)
+- [x] Deterministik analiz motoru: teknik göstergeler (MA50/200, RSI14, MACD, ATR),
+      makro rejim (faiz yönü, getiri eğrisi tersine dönmesi, VIX/volatilite rejimi),
+      korelasyon uyarıları (DXY↔altın/EM, petrol↔TR, USD/TRY momentum, BTC risk iştahı)
+      — `app/analysis/{indicators,macro_regime,correlations,report}.py`. 8 birim testiyle
+      ve canlı çalıştırmada doğrulandı.
 - [ ] Portföy modülü: pozisyon girişi (varlık, miktar, maliyet, para birimi), güncel değerleme, dağılım grafiği (Faz 1d)
-- [x] Dashboard: piyasa özeti + makro gösterge kartları + son haberler listesi (portföy/rapor Faz 1d/1e'de eklenecek)
-- [ ] Rapor sayfası: "Günlük Piyasa Durumu" — sayısal özet + haber başlıkları, disclaimer başta/sonda (Faz 1e)
-- [x] Scheduler: günde 1 otomatik veri çekme (saat ayarlanabilir) + opsiyonel aralıklı güncelleme — `app/scheduler.py`, `/settings`
-- [x] Manuel "Şimdi Veri Çek" butonu (dashboard) — rapor üretimiyle birleşimi Faz 1e'de
+- [x] Dashboard: piyasa özeti + makro gösterge kartları + son haberler listesi (portföy Faz 1d'de eklenecek)
+- [x] Rapor sayfası (`/analysis`): "Piyasa Durumu" — sayısal özet tablo + makro rejim +
+      korelasyon uyarıları, disclaimer başta/sonda, minimal markdown->HTML render
+      (harici kütüphane yok). LLM sentezi Faz 2'de bu raporun üzerine eklenecek.
+- [x] Scheduler: günde 1 otomatik veri çekme + rapor üretimi (`run_daily_briefing_job`,
+      Analysis tablosuna type="daily" ile kayıt) + opsiyonel aralıklı güncelleme
+      (yalnızca veri çeker, rapor üretmez — DB şişmesin diye) — `app/scheduler.py`, `/settings`
+- [x] Manuel "Şimdi Veri Çek" (dashboard) + "Şimdi Analiz Et" (/analysis) butonları — ikisi
+      ayrı: analiz mevcut veritabanı verisinden hızlıca üretilir, yeniden veri çekmez
 - [x] Ayarlar sayfası (zamanlama) — izlenen enstrümanlar/RSS kaynakları yönetimi Faz 1b/1d'de eklenecek
 - [x] İlk açılış disclaimer modal + kabul kaydı
 - [x] SQLite şema + init (`create_all` — basit MVP için Alembic yerine yeterli)

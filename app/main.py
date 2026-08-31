@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 
+from app.api.routes_analysis import router as analysis_router
 from app.api.routes_dashboard import router as dashboard_router
 from app.api.routes_settings import router as settings_router
 from app.config import BASE_DIR, get_settings
@@ -50,6 +51,7 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "app" / "static")), na
 templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 app.include_router(dashboard_router)
 app.include_router(settings_router)
+app.include_router(analysis_router)
 
 DISCLAIMER_VERSION = "1"
 
@@ -92,6 +94,11 @@ def disclaimer_accept():
         session.add(DisclaimerAck(version=DISCLAIMER_VERSION))
         session.commit()
     return RedirectResponse(url="/", status_code=303)
+
+
+@app.get("/analysis")
+def analysis_page(request: Request):
+    return templates.TemplateResponse(request=request, name="analysis.html", context={})
 
 
 @app.get("/settings")

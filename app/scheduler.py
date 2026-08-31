@@ -7,17 +7,20 @@ uygulama başlarken varsayılan değerler settings.daily_briefing_time'dan seed 
 
 from __future__ import annotations
 
+import json
+
 import structlog
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlmodel import Session, select
 
+from app.analysis.report import build_deterministic_report, build_markdown_report
 from app.config import get_settings
 from app.db import engine
 from app.ingestion.news_registry import ingest_all_news
 from app.ingestion.registry import ingest_all_macro, ingest_all_prices
-from app.models import Setting
+from app.models import Analysis, Setting
 
 log = structlog.get_logger()
 
@@ -30,22 +33,55 @@ SETTING_INTERVAL_MINUTES = "schedule.interval_minutes"  # "" veya sayı (0/boş 
 _scheduler: BackgroundScheduler | None = None
 
 
-def run_ingest_job() -> None:
+def _run_ingest(session: Session) -> tuple[int, int, int, int, int, int]:
     """Fiyat, makro ve haber verisini çeker. Hatalar (kaynak bazlı) zaten registry
-    içinde yutulup loglanıyor; burada sadece genel bir özet log'u atılır."""
-    log.info("scheduler.ingest_start")
-    with Session(engine) as session:
-        price_results = ingest_all_prices(session)
-        macro_results = ingest_all_macro(session)
-        news_results = ingest_all_news(session)
+    içinde yutulup loglanıyor. (ok, toplam) çiftlerini üç kaynak için döner."""
+    price_results = ingest_all_prices(session)
+    macro_results = ingest_all_macro(session)
+    news_results = ingest_all_news(session)
     price_ok = sum(1 for r in price_results.values() if r.ok)
     macro_ok = sum(1 for r in macro_results.values() if r.ok)
     news_ok = sum(1 for r in news_results.values() if r.ok)
+    return price_ok, len(price_results), macro_ok, len(macro_results), news_ok, len(news_results)
+
+
+def run_ingest_job() -> None:
+    """Aralıklı (interval) iş: yalnızca veri çeker, analiz kaydı üretmez — sık
+    çalıştırılabildiği için Analysis tablosunu şişirmemek amacıyla."""
+    log.info("scheduler.ingest_start")
+    with Session(engine) as session:
+        price_ok, price_total, macro_ok, macro_total, news_ok, news_total = _run_ingest(session)
     log.info(
         "scheduler.ingest_done",
-        prices_ok=f"{price_ok}/{len(price_results)}",
-        macro_ok=f"{macro_ok}/{len(macro_results)}",
-        news_ok=f"{news_ok}/{len(news_results)}",
+        prices_ok=f"{price_ok}/{price_total}",
+        macro_ok=f"{macro_ok}/{macro_total}",
+        news_ok=f"{news_ok}/{news_total}",
+    )
+
+
+def run_daily_briefing_job() -> None:
+    """Günlük iş: veri çeker + deterministik "günlük brifing" raporu üretip
+    Analysis tablosuna kaydeder (type="daily") — PLAN.md § 5.1."""
+    log.info("scheduler.daily_briefing_start")
+    with Session(engine) as session:
+        price_ok, price_total, macro_ok, macro_total, news_ok, news_total = _run_ingest(session)
+
+        det = build_deterministic_report(session)
+        markdown = build_markdown_report(det)
+        record = Analysis(
+            type="daily",
+            trigger="scheduler",
+            deterministic_json=json.dumps(det, ensure_ascii=False),
+            markdown_report=markdown,
+        )
+        session.add(record)
+        session.commit()
+
+    log.info(
+        "scheduler.daily_briefing_done",
+        prices_ok=f"{price_ok}/{price_total}",
+        macro_ok=f"{macro_ok}/{macro_total}",
+        news_ok=f"{news_ok}/{news_total}",
     )
 
 
@@ -75,7 +111,7 @@ def start_scheduler() -> BackgroundScheduler:
 
     hh, mm = _parse_hhmm(daily_time)
     scheduler.add_job(
-        run_ingest_job,
+        run_daily_briefing_job,
         trigger=CronTrigger(hour=hh, minute=mm),
         id=DAILY_JOB_ID,
         replace_existing=True,
@@ -121,7 +157,7 @@ def reconfigure_daily_time(hhmm: str) -> None:
         return
     hh, mm = _parse_hhmm(hhmm)
     _scheduler.add_job(
-        run_ingest_job,
+        run_daily_briefing_job,
         trigger=CronTrigger(hour=hh, minute=mm),
         id=DAILY_JOB_ID,
         replace_existing=True,
