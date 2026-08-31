@@ -1,24 +1,22 @@
-"""TCMB EVDS API — Türkiye makro/kur verisi (PLAN.md § 3.1).
+"""TCMB EVDS API — Türkiye makro/kur verisi (PLAN.md § 3.1 / § 3.1.1).
 
 Kapsam: USD/TRY-EUR/TRY resmi kurları, TCMB politika faizi, TÜFE, rezerv vb.
+API anahtarı .env -> EVDS_API_KEY (https://evds2.tcmb.gov.tr -> Kayıt Ol -> Profil ->
+API Anahtarı — kopyalama sırasında bir kerelik CAPTCHA gerekir, sonrasında anahtar kalıcıdır).
 
-⚠️ 2026 EVDS yenilemesi: TCMB, eski kalıcı API-anahtarı sistemini (evds2, GET +
-"key" header) kapattı. Yeni sistem (evds3.tcmb.gov.tr) bir React SPA + JSON API'sine
-dayanıyor ve kimlik doğrulama kullanıcı adı/şifre ile alınan, ~4 saatte bir süresi
-dolan bir JWT ("accessToken") üzerinden yapılıyor. Bu modül:
-  1) .env -> EVDS_USERNAME / EVDS_PASSWORD ile otomatik login olur,
-  2) accessToken'ı süresi dolana kadar bellekte önbelleğe alır,
-  3) POST /igmevdsms-dis/serieList/baslangicBitis ile seri verisi çeker.
-
-Kullanıcı adı/şifre yalnızca localde .env içinde düz metin tutulur (bkz. .env.example
-uyarısı) ve yalnızca evds3.tcmb.gov.tr'ye login isteği için kullanılır.
+Not (2026 EVDS yenilemesi): TCMB, EVDS'i evds3.tcmb.gov.tr altında bir React SPA'ya
+taşıdı. Kalıcı API-anahtarı sistemi hâlâ çalışıyor ama:
+  - Base path değişti: `/service/evds` yerine `/igmevdsms-dis`.
+  - URL path-style: parametreler `?a=b&c=d` değil, doğrudan path'e `a=b&c=d` olarak
+    eklenir (`?` yok) — httpx.get(params=...) kullanılırsa gateway 404 döner, bu yüzden
+    query string elle inşa edilir.
+  - `key` header'ı hâlâ geçerli kimlik doğrulama yöntemi.
+Bu format, TCMB Web Service kılavuzu ve topluluk kütüphanesi borsapy'nin kaynak
+kodu incelenerek doğrulandı (bkz. PLAN.md § 3.1.1).
 """
 
 from __future__ import annotations
 
-import base64
-import json
-import threading
 from datetime import datetime
 
 import httpx
@@ -31,118 +29,87 @@ log = structlog.get_logger()
 
 NAME = "evds"
 BASE_URL = "https://evds3.tcmb.gov.tr"
-DATA_ENDPOINT = f"{BASE_URL}/igmevdsms-dis/serieList/baslangicBitis"
+API_PREFIX = "/igmevdsms-dis"
 
-# TODO(evds-login): Gerçek login endpoint'i ve istek gövdesi doğrulanınca güncellenecek.
-# Adaylar (405 dönenler doğru path ama yanlış method/body olabilir): /igmevdsms-dis/login,
-# /igmevdsms-dis/authenticate. Kesinleşince burada sabitlenecek.
-LOGIN_ENDPOINT = f"{BASE_URL}/igmevdsms-dis/login"
+BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Origin": BASE_URL,
+    "Referer": f"{BASE_URL}/tumSeriler",
+}
 
 # Sık kullanılacak seri kodları — EVDS "seri kodu" formatında
 SERIES = {
-    "USDTRY_OFFICIAL": "TP.DK.USD.A",       # USD alış (TCMB efektif/döviz alış)
-    "EURTRY_OFFICIAL": "TP.DK.EUR.A",
-    "TCMB_POLICY_RATE": "TP.APIFON4",       # 1 hafta repo (politika faizi)
-    "TR_CPI": "TP.FE.OKTG01",               # TÜFE (yıllık % değişim)
+    "USDTRY_OFFICIAL": "TP.DK.USD.A",       # USD alış (TCMB efektif/döviz alış) — günlük
+    "EURTRY_OFFICIAL": "TP.DK.EUR.A",       # günlük
+    "TCMB_POLICY_RATE": "TP.APIFON4",       # 1 hafta repo (politika faizi) — günlük
+    "TR_CPI": "TP.FE.OKTG01",               # TÜFE endeksi (2003=100) — aylık
 }
 
-_token_lock = threading.Lock()
-_cached_token: str | None = None
-_cached_token_exp: float = 0.0  # unix epoch saniye
-
-
-def _decode_jwt_exp(token: str) -> float:
-    """JWT'nin imzasını doğrulamadan sadece 'exp' alanını okur (süre takibi için)."""
-    try:
-        payload_b64 = token.split(".")[1]
-        padded = payload_b64 + "=" * (-len(payload_b64) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(padded))
-        return float(payload.get("exp", 0))
-    except (IndexError, ValueError, TypeError):
-        return 0.0
-
-
-def _login() -> str | None:
-    """EVDS_USERNAME/PASSWORD ile login olup yeni accessToken döner. Başarısızsa None."""
-    settings = get_settings()
-    if not settings.evds_username or not settings.evds_password:
-        log.info("evds.skipped_no_credentials")
-        return None
-
-    try:
-        resp = httpx.post(
-            LOGIN_ENDPOINT,
-            json={"username": settings.evds_username, "password": settings.evds_password},
-            headers={"Content-Type": "application/json"},
-            timeout=15.0,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-    except (httpx.HTTPError, ValueError) as exc:
-        log.warning("evds.login_failed", error=str(exc))
-        return None
-
-    token = data.get("accessToken") or data.get("token")
-    if not token:
-        log.warning("evds.login_no_token_in_response")
-        return None
-    return token
-
-
-def _get_token() -> str | None:
-    """Geçerli (süresi dolmamış) bir token döner; gerekirse otomatik login olur."""
-    global _cached_token, _cached_token_exp
-    with _token_lock:
-        now = datetime.now().timestamp()
-        if _cached_token and now < _cached_token_exp - 60:  # 60s güvenlik payı
-            return _cached_token
-
-        token = _login()
-        if not token:
-            return None
-        _cached_token = token
-        _cached_token_exp = _decode_jwt_exp(token) or (now + 3600)
-        log.info("evds.login_ok", expires_at=datetime.fromtimestamp(_cached_token_exp).isoformat())
-        return token
+# EVDS frequency kodları: 1=günlük, 2=haftalık, 3=aylık, ... Seri, doğal periyoduyla
+# uyumsuz frequency ile istenirse "no data" ya da farklı tarih formatı (aylık seriler
+# "YYYY-M") dönebiliyor — bu yüzden seri bazında doğru frequency gönderilir.
+DAILY_FREQUENCY = 1
+MONTHLY_FREQUENCY = 3
+MONTHLY_SERIES = {SERIES["TR_CPI"]}
 
 
 def fetch_series(series_code: str, start: datetime | None = None) -> list[MacroPoint]:
-    token = _get_token()
-    if not token:
+    settings = get_settings()
+    if not settings.evds_api_key:
+        log.info("evds.skipped_no_key", series=series_code)
         return []
 
+    start_date = (start or datetime(2020, 1, 1)).strftime("%d-%m-%Y")
+    end_date = datetime.now().strftime("%d-%m-%Y")
+    frequency = MONTHLY_FREQUENCY if series_code in MONTHLY_SERIES else DAILY_FREQUENCY
+
+    # Path-style query — TCMB gateway `?` ile başlayan standart query string'i
+    # 404 ile reddediyor; parametreler doğrudan path'e eklenmeli.
+    query = (
+        f"series={series_code}&startDate={start_date}&endDate={end_date}"
+        f"&type=json&frequency={frequency}"
+    )
+    url = f"{BASE_URL}{API_PREFIX}/{query}"
+    headers = {**BROWSER_HEADERS, "key": settings.evds_api_key}
+
     try:
-        resp = httpx.post(
-            DATA_ENDPOINT,
-            json={"frequency": 3, "series": [series_code], "datagroups": [None]},
-            headers={"Content-Type": "application/json", "Cookie": f"accessToken={token}"},
-            timeout=20.0,
-        )
+        resp = httpx.get(url, headers=headers, timeout=20.0)
         resp.raise_for_status()
         data = resp.json()
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("evds.fetch_failed", series=series_code, error=str(exc))
         return []
 
-    items = data.get("items") if isinstance(data, dict) else data
-    if not items:
-        log.warning("evds.empty_result", series=series_code)
-        return []
-
+    items = data.get("items", [])
+    # EVDS sütun adı seri kodundaki noktaları alt tire ile değiştirir: TP.DK.USD.A -> TP_DK_USD_A
     value_key = series_code.replace(".", "_")
+
     points: list[MacroPoint] = []
     for row in items:
         raw_value = row.get(value_key)
         raw_date = row.get("Tarih")
         if raw_value in (None, "") or not raw_date:
             continue
+        parsed_date = _parse_evds_date(raw_date)
+        if parsed_date is None:
+            continue
         try:
-            points.append(
-                MacroPoint(
-                    date=datetime.strptime(raw_date, "%d-%m-%Y"),
-                    value=float(str(raw_value).replace(",", ".")),
-                )
-            )
+            points.append(MacroPoint(date=parsed_date, value=float(str(raw_value).replace(",", "."))))
         except ValueError:
             continue
     return points
+
+
+def _parse_evds_date(raw_date: str) -> datetime | None:
+    """EVDS, seri periyoduna göre farklı tarih formatları döner:
+    günlük 'DD-MM-YYYY', aylık 'YYYY-M' (ay adı 1-12, sıfır dolgusuz)."""
+    for fmt in ("%d-%m-%Y", "%Y-%m"):
+        try:
+            return datetime.strptime(raw_date, fmt)
+        except ValueError:
+            continue
+    return None

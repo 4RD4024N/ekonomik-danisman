@@ -105,7 +105,7 @@ Kullanıcı tercihi: *"Karar planlama aşamasında verilsin — ücretsiz vs üc
 |---|---|---|---|---|
 | **yfinance** (Yahoo Finance, resmi olmayan) | Global hisse, endeks, döviz, emtia, kripto, ABD tahvil getirileri | Ücretsiz | Rate limit belirsiz, ara sıra bozulur; ticari kullanımda gri alan ama kişisel kullanım OK | ✅ Birincil |
 | **Stooq** (stooq.com CSV) | Endeks, döviz, emtia, bazı hisseler; günlük veri | Ücretsiz | yfinance yedeği olarak iyi | ✅ Yedek |
-| **TCMB EVDS** (evds3.tcmb.gov.tr) | USD/TRY, EUR/TRY resmi kurları, altın, faiz, tüm TR makro | Ücretsiz | Günlük güncelleme; intraday yok. ⚠️ 2026 yenilemesiyle eski kalıcı API-anahtarı sistemi kapandı — artık kullanıcı adı/şifre ile login + ~4 saatte bir yenilenen JWT gerekiyor (bkz. § 3.1.1) | ✅ TR kur & makro için birincil |
+| **TCMB EVDS** (evds3.tcmb.gov.tr) | USD/TRY, EUR/TRY resmi kurları, faiz, TÜFE, tüm TR makro | Ücretsiz | Günlük/aylık güncelleme; intraday yok. Kalıcı API-anahtarı sistemi hâlâ çalışıyor ama 2026 yenilemesiyle URL formatı değişti (bkz. § 3.1.1) | ✅ TR-özel makro (politika faizi, TÜFE) için birincil |
 | **FRED** (St. Louis Fed) | ABD & global makro: Fed funds, CPI, işsizlik, DGS10, VIX | Ücretsiz (API key) | Çok güvenilir, tarihsel derinlik | ✅ Global makro için birincil |
 | **Borsa İstanbul / borsapy, isyatirimhisse** | BIST endeks & hisse, TL bazlı | Ücretsiz (kütüphane) | Topluluk kütüphaneleri; kırılganlık riski | ✅ BIST için birincil, yfinance (`.IS` sonekiyle) yedek |
 | **CoinGecko** | Kripto fiyat, hacim, market cap | Ücretsiz tier (~30 çağrı/dk) | API key opsiyonel | ✅ Kripto için birincil |
@@ -113,30 +113,38 @@ Kullanıcı tercihi: *"Karar planlama aşamasında verilsin — ücretsiz vs üc
 | **Finnhub** | Hisse, şirket haberleri, kazanç takvimi | Ücretsiz: 60 çağrı/dk | İyi ücretsiz tier | ✅ Şirket haberleri & kazanç takvimi için değerli |
 | **Twelve Data** | Global piyasa, intraday | Ücretsiz: 800 çağrı/gün, 8/dk | BIST dahil | 🔄 Alternatif |
 
-#### 3.1.1 TCMB EVDS — 2026 kimlik doğrulama değişikliği (önemli)
+#### 3.1.1 TCMB EVDS — 2026 URL formatı değişikliği (çözüldü)
 
 Faz 1a sırasında keşfedildi: TCMB, EVDS'i 2026'da tamamen yeniledi (React SPA,
-`evds3.tcmb.gov.tr`). Eski `evds2.tcmb.gov.tr/service/evds` GET-API'si ve kalıcı
-"API anahtarı" (profilden alınan sabit key) artık **çalışmıyor** — istek 302 ile
-`evds3`'e yönlendirilip yalnızca web arayüzünün HTML'i dönüyor.
+`evds3.tcmb.gov.tr`). İlk denemede eski `evds2.tcmb.gov.tr/service/evds` GET-API'si
+302 ile `evds3`'e yönlendirilip yalnızca web arayüzünün HTML'ini döndüğü için "API
+tamamen kapandı" sanılmıştı; kullanıcının tarayıcı network trafiğinden yakaladığı
+**web-login isteği CAPTCHA içerdiğinden** (`userInputCaptcha`), önce otomatik
+login/JWT yaklaşımı denenmiş ve bu yol CAPTCHA nedeniyle terk edilmişti.
 
-Yeni sistem:
-- Endpoint: `POST https://evds3.tcmb.gov.tr/igmevdsms-dis/serieList/baslangicBitis`
-  Gövde: `{"frequency": <int>, "series": ["TP.XXX", ...], "datagroups": [null]}`
-- Kimlik doğrulama: kullanıcı adı/şifre ile login sonrası dönen bir JWT
-  (`accessToken`, cookie olarak taşınıyor). Token ömrü **4 saat** (JWT `exp` alanından
-  doğrulandı).
-- **Login endpoint'i henüz kesinleşmedi** (`app/ingestion/macro_evds.py` içinde
-  `TODO(evds-login)` ile işaretli) — `/igmevdsms-dis/login` ve `/igmevdsms-dis/authenticate`
-  405 dönüyor (doğru path, yanlış method/body ihtimali yüksek), tarayıcı network
-  trafiğinden gerçek login isteği yakalanınca tamamlanacak.
+**Gerçek çözüm:** Topluluk kütüphanesi `borsapy`'nin kaynak kodu incelenerek doğrulandı
+— TCMB'nin **kalıcı API-anahtarı sistemi hâlâ çalışıyor** (CAPTCHA sadece profil
+sayfasından anahtarı *kopyalarken*, bir kerelik çıkıyor — API isteklerinde yok).
+Değişen sadece:
+- **Base path:** `/service/evds` yerine `/igmevdsms-dis`.
+- **Query formatı:** standart `?a=b&c=d` değil, **path-style** — parametreler `?`
+  olmadan doğrudan path'e eklenir (`.../igmevdsms-dis/series=X&startDate=...`).
+  `httpx.get(url, params=...)` kullanılırsa `?` eklenip gateway 404 döner; query
+  string elle inşa edilmeli.
+- **Kimlik doğrulama:** `key` HTTP header'ı hâlâ geçerli (değişmedi).
+- **Aylık seriler** (ör. TÜFE) `frequency=3` ister ve tarihi `"YYYY-M"` formatında
+  döner (günlük seriler `"DD-MM-YYYY"`) — ikisi de parse ediliyor.
 
-**Karar (kullanıcı onaylı):** Kalıcı API-key alternatifi kalmadığı için sistem,
-`.env` içindeki `EVDS_USERNAME`/`EVDS_PASSWORD` ile **otomatik login olup token'ı
-kendi yeniler** (bkz. `app/ingestion/macro_evds.py` — `_get_token()`, ~4 saatte bir
-otomatik yeniden login). Bu, TCMB'nin resmi/dokümante bir API'si değil, web
-arayüzünün gayri-resmi kullanımıdır; site tekrar değişirse bu modül yeniden
-uyarlanmalı (riskler bölümüne eklendi, bkz. § 10).
+Uygulandı ve doğrulandı: `app/ingestion/macro_evds.py`, TCMB politika faizi
+(%37, güncel haberlerle örtüşüyor), USD/TRY resmi kur ve TÜFE endeksi için canlı
+çalıştırmada başarıyla veri çekti (962 / 683 / 72 gözlem).
+
+⚠️ Güvenlik notu: Bu süreçte kullanıcının EVDS şifresi bu konuşmada bir kez düz
+metin paylaşıldı (kullanılmadı, hiçbir dosyaya yazılmadı) — kullanıcıya EVDS
+şifresini değiştirmesi önerildi. Ayrıca ilk commit'te `.env.example` şablonuna
+yanlışlıkla gerçek EVDS/FRED anahtarları girilip push edilmişti; bu, sonraki
+commit'te şablon değerlere geri döndürüldü ve kullanıcıya bu anahtarları TCMB/FRED
+panelinden yenilemesi (rotate) önerildi (bkz. § 10 Riskler).
 
 ### 3.2 Haber verisi
 
@@ -247,8 +255,8 @@ tehlikesi, girdi kalitesine çok bağımlı (RSS başlık-only ise sığ kalır)
 ### 5.1 Faz 1 — MVP (LLM'siz, çalışan iskelet)
 - [x] Piyasa verisi ingestion: tüm varlık sınıfları için günlük fiyat/değişim çekme
       (yfinance birincil + Stooq yedek + CoinGecko kripto) — `app/ingestion/registry.py`
-- [x] Makro seri ingestion: Fed faizi, CPI, 10Y/2Y getiri, VIX (FRED, çalışıyor);
-      TCMB politika faizi/TÜFE/USDTRY resmi kur (EVDS — login akışı tamamlanmayı bekliyor, § 3.1.1)
+- [x] Makro seri ingestion: Fed faizi, CPI, 10Y/2Y getiri, VIX (FRED); TCMB politika
+      faizi/TÜFE/USDTRY resmi kur (EVDS) — ikisi de canlı çalıştırmada doğrulandı (§ 3.1.1)
 - [ ] Haber ingestion: RSS ağından başlık+özet+link toplama, SQLite'a yazma, de-dup (Faz 1b)
 - [ ] Deterministik analiz motoru: teknik göstergeler + makro rejim + korelasyon uyarıları (Faz 1c)
 - [ ] Portföy modülü: pozisyon girişi (varlık, miktar, maliyet, para birimi), güncel değerleme, dağılım grafiği (Faz 1d)
@@ -428,7 +436,8 @@ ekonomik-danisman/
 | Risk | Etki | Azaltım |
 |---|---|---|
 | Ücretsiz veri kaynağı bozulur/kapanır (yfinance, borsapy) | Veri kesintisi | Çoklu kaynak + `DataSource` soyutlaması + Stooq/EVDS yedek + "veri eski" uyarısı |
-| TCMB EVDS resmi olmayan web-login akışına dayanıyor (§3.1.1) — TCMB tekrar değiştirirse kırılır | TR makro/kur verisi kesintiye uğrar | USD/TRY zaten yfinance/Stooq'tan da geliyor (yedek); EVDS sadece TCMB-özel seriler (politika faizi, TÜFE) için tek kaynak — kesintide "veri eski" uyarısı gösterilir, sistemin geri kalanı çalışmaya devam eder |
+| TCMB EVDS URL/format tekrar değişirse kırılır (2026'da bir kez değişti, §3.1.1) | TR-özel makro veri (politika faizi, TÜFE) kesintiye uğrar | USD/TRY zaten yfinance/Stooq'tan da geliyor (yedek); kesintide "veri eski" uyarısı gösterilir, sistemin geri kalanı çalışmaya devam eder. Referans: `borsapy` kütüphanesinin kaynak kodu (aynı sorunu çözmüş) |
+| Sırla ilgili işlem hatası: `.env.example`'a bir kez gerçek API anahtarı girilip commit edildi | Anahtar geçmiş git commit'inde ifşa oldu (private repo) | Şablon değerlere geri döndürüldü; kullanıcıya EVDS/FRED anahtarlarını yenilemesi (rotate) önerildi. İleride: `.env.example`'a gerçek değer girilmemesi hatırlatması / pre-commit kontrolü değerlendirilebilir |
 | RSS başlık-only → sığ analiz | Tavsiye kalitesi düşer | Çok kaynak (aynı olay çok açıdan) + Finnhub şirket haberi + Faz 3'te ücretli seçenek |
 | LLM halüsinasyonu / aşırı güven | Yanlış yönlendirme | Deterministik zeminleme + "sadece veriye dayan" prompt + her madde izlenebilir + kesin dil yasak + karşı-senaryo zorunlu |
 | Yasal sorumluluk | Hukuki risk | Güçlü disclaimer (modal + her rapor + dosya) + tek kullanıcı/local + "yatırım tavsiyesi değildir" her yerde + SPK atfı |
