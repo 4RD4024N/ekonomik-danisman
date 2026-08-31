@@ -26,7 +26,7 @@ dependencies = [
   "ta>=0.11.0",
   "jinja2>=3.1",
   "structlog>=24.4",
-  "anthropic>=0.40",
+  "anthropic>=1.0",  # output_config.format (structured outputs) 1.x SDK gerektirir
   "python-multipart>=0.0.12",
   "tenacity>=9.0",
 ]

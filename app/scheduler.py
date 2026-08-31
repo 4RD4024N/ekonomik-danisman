@@ -15,6 +15,9 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlmodel import Session, select
 
+from app.analysis.event_extraction import run_event_extraction
+from app.analysis.llm_synthesis import run_synthesis
+from app.analysis.news_clustering import cluster_recent_news
 from app.analysis.report import build_deterministic_report, build_markdown_report
 from app.config import get_settings
 from app.db import engine
@@ -60,19 +63,27 @@ def run_ingest_job() -> None:
 
 
 def run_daily_briefing_job() -> None:
-    """Günlük iş: veri çeker + deterministik "günlük brifing" raporu üretip
-    Analysis tablosuna kaydeder (type="daily") — PLAN.md § 5.1."""
+    """Günlük iş: veri çeker, haberleri sınıflandırıp kümeler (Faz 2a — LLM anahtarı
+    yoksa/bütçe aşıldıysa sessizce atlanır), deterministik rapor + (varsa) LLM sentezi
+    üretip Analysis tablosuna kaydeder (type="daily") — PLAN.md § 5.1."""
     log.info("scheduler.daily_briefing_start")
     with Session(engine) as session:
         price_ok, price_total, macro_ok, macro_total, news_ok, news_total = _run_ingest(session)
 
+        run_event_extraction(session)
+        cluster_recent_news(session)
+
         det = build_deterministic_report(session)
-        markdown = build_markdown_report(det)
+        llm_report, llm_reason = run_synthesis(session, det)
+        markdown = build_markdown_report(det, llm=llm_report)
+
         record = Analysis(
             type="daily",
             trigger="scheduler",
             deterministic_json=json.dumps(det, ensure_ascii=False),
+            llm_json=llm_report.model_dump_json() if llm_report else "",
             markdown_report=markdown,
+            model_used="claude-sonnet-5" if llm_report else "",
         )
         session.add(record)
         session.commit()
@@ -82,6 +93,8 @@ def run_daily_briefing_job() -> None:
         prices_ok=f"{price_ok}/{price_total}",
         macro_ok=f"{macro_ok}/{macro_total}",
         news_ok=f"{news_ok}/{news_total}",
+        llm_used=llm_report is not None,
+        llm_reason=llm_reason,
     )
 
 

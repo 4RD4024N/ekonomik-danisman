@@ -291,14 +291,41 @@ doğrulandı: piyasa 11/11, makro 8/8, haber 16/16 kaynak; deterministik rapor v
 portföy değerlemesi doğru sonuç üretiyor. Toplam 20/20 birim testi geçiyor.
 
 ### 5.2 Faz 2 — LLM Sentez
-- [ ] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması (kural + Haiku)
-- [ ] Haber kümeleme (aynı olayın çok kaynağı → tek olay, kaynak sayısı = önem sinyali)
-- [ ] Claude API entegrasyonu: sentez prompt'u, JSON şema çıktısı, hata/timeout yönetimi
-- [ ] Kişiselleştirilmiş rapor: portföy pozisyonları bazında gözlem ve risk notları
-- [ ] "İzlenecek olaylar takvimi": yaklaşan Fed/TCMB toplantıları, büyük bilançolar, makro veri günleri
-- [ ] LLM çıktısı izlenebilirlik: her madde → kaynak haber/veri linki
-- [ ] API kullanım/maliyet takibi (token sayacı, aylık tahmini maliyet göstergesi)
-- [ ] Rapor geçmişi: geçmiş raporları saklama, kıyaslama ("dün ne demiştik")
+- [x] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması
+      (Haiku 4.5) — `app/analysis/event_extraction.py`. Bir çalıştırmada en fazla 60
+      sınıflandırılmamış haber işlenir (maliyet/süre kontrolü). Canlı testte 60/60 başarılı.
+- [x] Haber kümeleme (aynı olayın çok kaynağı → tek olay, kaynak sayısı = önem sinyali)
+      — `app/analysis/news_clustering.py`. LLM'siz, kural tabanlı (Jaccard başlık
+      benzerliği + aynı event_type), 36 saatlik pencere. 4 birim testiyle doğrulandı.
+- [x] Claude API entegrasyonu: sentez prompt'u (Sonnet 5), JSON şema çıktısı, hata
+      yönetimi — `app/analysis/llm_synthesis.py`, `prompts.py`. ⚠️ Önemli bulgu:
+      `client.messages.parse()` SDK yardımcısı iç içe (nested/$defs) obje tiplerine
+      `additionalProperties: false` eklemiyor; karmaşık şemada (SynthesisReport) bu,
+      modelin ara sıra kesik JSON üretmesine yol açtı (canlı testte doğrulandı: "EOF
+      while parsing a string"). Çözüm: `structured_output.py` ile şema özyinelemeli
+      olarak "strict" hale getirilip `messages.create()` + elle Pydantic doğrulama
+      kullanılıyor (hem sentez hem sınıflama için ortak).
+- [x] Kişiselleştirilmiş rapor: portföy pozisyonları bazında gözlem ve risk notları
+      (PortfolioObservation) — portföy boşsa boş liste, uydurma gözlem üretilmiyor.
+- [x] "İzlenecek olaylar takvimi": LLM, önem sırasına dizilmiş olaylardan + genel
+      bilgisinden yaklaşan önemli tarihleri (TCMB PPK vb.) çıkarıyor (WatchCalendarItem).
+- [x] LLM çıktısı izlenebilirlik: her asset class görünümünün `sources` alanı kullanılan
+      haber başlıklarını/makro seri kodlarını gösteriyor (uydurma kaynak yasak, prompt'ta
+      açıkça belirtildi).
+- [x] API kullanım/maliyet takibi: `app/analysis/llm_client.py` — her çağrı ApiUsage'a
+      kaydedilir, aylık bütçe (`LLM_MONTHLY_BUDGET_USD`) aşılırsa `BudgetExceeded` ile
+      LLM adımları atlanır (sistem deterministik moda döner), `/api/analysis/usage/summary`
+      ve `/analysis` sayfasında canlı gösterge.
+- [x] Rapor geçmişi: `Analysis` tablosu zaten (Faz 1c) her raporu saklıyor;
+      `/api/analysis/history` ve `/api/analysis/{id}` ile geçmiş raporlara erişim
+      (Faz 2'de `llm_json` alanı da dolduruluyor). Kıyaslama UI'ı Faz 3'e bırakıldı.
+
+**→ Faz 2 (LLM Sentez) tamamlandı.** Gizlilik: `SEND_PORTFOLIO_TO_LLM=false` ile
+portföy yalnızca anonim varlık-sınıfı dağılımı olarak gönderilir (test edildi).
+Sistem LLM'siz de (anahtar yok/bütçe aşıldı/istek hatası) tam işlevsel kalır —
+rapor her durumda deterministik kısmıyla üretilir. Toplam test: 32/32 geçiyor.
+Canlı çalıştırmada gerçek Claude API ile uçtan uca doğrulandı (~$0.16 maliyetle
+60 haber sınıflama + 1 tam sentez).
 
 ### 5.3 Faz 3 — İleri (opsiyonel)
 - [ ] Backtest: deterministik sinyallerin geçmiş performansı
@@ -465,7 +492,8 @@ ekonomik-danisman/
 | RSS başlık-only → sığ analiz | Tavsiye kalitesi düşer | Çok kaynak (aynı olay çok açıdan) + Finnhub şirket haberi + Faz 3'te ücretli seçenek |
 | LLM halüsinasyonu / aşırı güven | Yanlış yönlendirme | Deterministik zeminleme + "sadece veriye dayan" prompt + her madde izlenebilir + kesin dil yasak + karşı-senaryo zorunlu |
 | Yasal sorumluluk | Hukuki risk | Güçlü disclaimer (modal + her rapor + dosya) + tek kullanıcı/local + "yatırım tavsiyesi değildir" her yerde + SPK atfı |
-| API maliyeti kontrolsüz büyür | Beklenmedik fatura | Token sayacı + aylık limit ayarı + Haiku ucuz model + LLM günde sınırlı çağrı + cache |
+| API maliyeti kontrolsüz büyür | Beklenmedik fatura | Token sayacı + aylık limit ayarı (`BudgetExceeded` ile otomatik durur) + Haiku ucuz model (sınıflama) + Sonnet (sentez, günde sınırlı) — ApiUsage tablosu + `/api/analysis/usage/summary` ile canlı takip |
+| `client.messages.parse()` SDK yardımcısı karmaşık/nested şemalarda kesik JSON üretebiliyor (Faz 2'de canlı testte tespit edildi, §5.2) | LLM sentezi sessizce/yanlış başarısız olabilir | `structured_output.py`: şema özyinelemeli olarak strict (`additionalProperties: false` her nested objede) hale getirilip `messages.create()` + elle Pydantic doğrulama kullanılıyor; bu, hem event_extraction hem llm_synthesis'te uygulandı ve canlı testte doğrulandı |
 | Rate limit / IP ban | Veri çekilemez | Throttle + backoff + cache + gece toplu çekim |
 | Kur/BIST intraday verisi yetersiz (ücretsiz) | Gün içi analiz zayıf | Faz 1'de günlük kapanış yeterli; intraday Faz 3 (Twelve Data / ücretli) |
 | Aşırı mühendislik / kapsam kayması | Proje bitmez | Katı faz disiplini — Faz 1 MVP LLM'siz bitmeden Faz 2'ye geçme |

@@ -1,10 +1,13 @@
-"""Deterministik rapor üretimi — PLAN.md § 4.3 Katman 1 + 4 (Sunum).
+"""Rapor üretimi — PLAN.md § 4.3 Katman 1 + 3 + 4 (Deterministik + LLM Sentez + Sunum).
 
 indicators.py + macro_regime.py + correlations.py çıktılarını birleştirip:
   - yapılandırılmış bir JSON ("piyasa durumu" tablosu, Analysis.deterministic_json)
   - okunabilir bir Markdown rapor (disclaimer başta/sonda, PLAN.md § 5.1)
-üretir. Bu katman tamamen LLM'siz çalışır — Faz 2'de eklenecek LLM sentezi bunun
-üzerine kurulacak (aynı JSON, ek bir "llm_json" alanıyla zenginleştirilecek).
+üretir. build_markdown_report'a opsiyonel bir SynthesisReport (Faz 2 LLM sentezi)
+verilirse, deterministik tablonun ardından LLM'in niteliksel yorumu da eklenir
+(PLAN.md § 4.3 Katman 4: "deterministik tablo + LLM sentezi yan yana"). LLM
+sentezi yoksa (API anahtarı eksik, bütçe aşıldı, hata) rapor tamamen deterministik
+kalır — sistem hiçbir zaman LLM'e bağımlı olmaz.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from sqlmodel import Session
 from app.analysis.correlations import compute_correlation_alerts
 from app.analysis.indicators import TechnicalSignals, compute_all_signals
 from app.analysis.macro_regime import compute_macro_regime
+from app.analysis.prompts import SynthesisReport
 
 DISCLAIMER_SHORT = (
     "⚠️ Bu rapor yatırım tavsiyesi değildir; yalnızca bilgilendirme amaçlıdır. "
@@ -100,8 +104,8 @@ def _fmt_signal_row(s: TechnicalSignals) -> str:
     return f"| {s.name} | {close} | {chg} | {trend} | {rsi} | {macd} | {atr} |"
 
 
-def build_markdown_report(det: dict) -> str:
-    """Deterministik JSON'dan okunabilir bir Markdown rapor üretir."""
+def build_markdown_report(det: dict, llm: SynthesisReport | None = None) -> str:
+    """Deterministik JSON'dan (ve varsa LLM sentezinden) okunabilir bir Markdown rapor üretir."""
     lines: list[str] = []
     lines.append(DISCLAIMER_SHORT)
     lines.append("")
@@ -148,6 +152,48 @@ def build_markdown_report(det: dict) -> str:
         for a in alerts:
             lines.append(f"- **{a['trigger_name']}** (%{a['move_pct']:+.1f}): {a['message']}")
     lines.append("")
+
+    if llm is not None:
+        lines.append("## 🤖 Yapay Zeka Sentezi")
+        lines.append("")
+        lines.append(
+            "_Aşağıdaki bölüm Claude tarafından, yukarıdaki sayısal veriler ve güncel haberler "
+            "temel alınarak üretilmiştir. Kesin bir öngörü değil, olasılıklı bir senaryo "
+            "değerlendirmesidir — bkz. belirsizlik notu._"
+        )
+        lines.append("")
+        lines.append(llm.market_regime_summary)
+        lines.append("")
+
+        if llm.asset_class_views:
+            lines.append("### Varlık Sınıfı Görünümleri")
+            lines.append("")
+            for v in llm.asset_class_views:
+                lines.append(f"**{v.asset_class}** — {v.outlook} _(güven: {v.confidence})_")
+                for d in v.drivers:
+                    lines.append(f"  - ✅ {d}")
+                for r in v.risks:
+                    lines.append(f"  - ⚠️ {r}")
+                if v.sources:
+                    lines.append(f"  - 🔗 Kaynaklar: {', '.join(v.sources)}")
+                lines.append("")
+
+        if llm.portfolio_observations:
+            lines.append("### Portföy Gözlemleri")
+            lines.append("")
+            for o in llm.portfolio_observations:
+                lines.append(f"- **{o.position_label}:** {o.observation}")
+            lines.append("")
+
+        if llm.watch_calendar:
+            lines.append("### İzlenecek Olaylar")
+            lines.append("")
+            for w in llm.watch_calendar:
+                lines.append(f"- [{w.relevance}] {w.description}")
+            lines.append("")
+
+        lines.append(f"_Belirsizlik notu: {llm.uncertainty_note}_")
+        lines.append("")
 
     lines.append("---")
     lines.append(DISCLAIMER_SHORT)

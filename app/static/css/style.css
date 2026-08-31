@@ -174,9 +174,13 @@ nav a:hover { color: var(--text); }
 #report-container h1 { font-size: 1.3rem; margin-top: 0; }
 #report-container h2 { font-size: 1.05rem; margin-top: 24px; border-top: 1px solid var(--border); padding-top: 16px; }
 #report-container h2:first-of-type { border-top: none; padding-top: 0; }
+#report-container h3 { font-size: 0.95rem; margin-top: 18px; color: var(--text); }
+#report-container h4 { font-size: 0.88rem; margin-top: 14px; color: var(--muted); }
 #report-container p { line-height: 1.6; }
+#report-container em { color: var(--muted); font-style: italic; }
 #report-container hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
 #report-container .md-li { margin: 4px 0 4px 8px; line-height: 1.5; }
+#report-container .md-li-sub { margin: 2px 0 2px 22px; line-height: 1.5; font-size: 0.92rem; color: var(--muted); }
 .report-meta { margin-bottom: 12px; }
 
 .table-wrap { overflow-x: auto; margin: 12px 0; }

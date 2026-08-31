@@ -2,17 +2,24 @@
 {% block title %}Analiz — Ekonomik Danışman{% endblock %}
 {% block content %}
 <section class="hero-notice">
-  ⚠️ <strong>Yatırım tavsiyesi değildir.</strong> Bu sayfadaki tüm içerik bilgilendirme
-  amaçlıdır; deterministik kurallardan üretilmiştir (henüz LLM sentezi içermez, Faz 2'de
-  eklenecek).
+  ⚠️ <strong>Yatırım tavsiyesi değildir.</strong> Deterministik bölümler kural tabanlı
+  göstergelerden, "🤖 Yapay Zeka Sentezi" bölümü ise Claude ile üretilir — ikisi de kesin
+  öngörü değildir, olasılıklı değerlendirmedir.
 </section>
 
 <section>
   <div class="panel-header">
     <h1>Analiz</h1>
-    <button id="analyze-btn" onclick="runAnalysis()">📊 Şimdi Analiz Et</button>
+    <div style="display:flex; align-items:center; gap:14px;">
+      <label class="muted small" style="display:flex; align-items:center; gap:6px;">
+        <input type="checkbox" id="use-llm-checkbox" checked />
+        AI sentezi dahil et
+      </label>
+      <button id="analyze-btn" onclick="runAnalysis()">📊 Şimdi Analiz Et</button>
+    </div>
   </div>
   <p id="analysis-status" class="muted small"></p>
+  <p id="usage-status" class="muted small"></p>
 
   <div id="report-container">
     <p class="muted">Henüz rapor yok. "Şimdi Analiz Et" ile mevcut veriden bir rapor üretebilir
@@ -27,8 +34,8 @@ function escapeHtml(s) {
   return div.innerHTML;
 }
 
-// Basit bir markdown -> HTML dönüştürücü (tablo, başlık, liste, kalın metin, yatay çizgi).
-// Harici kütüphane gerektirmemesi için kasıtlı olarak minimal tutuldu.
+// Basit bir markdown -> HTML dönüştürücü (tablo, başlık, liste, kalın/italik metin,
+// yatay çizgi). Harici kütüphane gerektirmemesi için kasıtlı olarak minimal tutuldu.
 function renderMarkdown(md) {
   const lines = md.split('\n');
   let html = '';
@@ -60,10 +67,12 @@ function renderMarkdown(md) {
       inTable = false;
     }
 
-    if (line.startsWith('# ')) html += `<h1>${escapeHtml(line.slice(2))}</h1>`;
-    else if (line.startsWith('## ')) html += `<h2>${escapeHtml(line.slice(3))}</h2>`;
-    else if (line.startsWith('### ')) html += `<h3>${escapeHtml(line.slice(4))}</h3>`;
+    if (line.startsWith('#### ')) html += `<h4>${inlineMd(line.slice(5))}</h4>`;
+    else if (line.startsWith('### ')) html += `<h3>${inlineMd(line.slice(4))}</h3>`;
+    else if (line.startsWith('## ')) html += `<h2>${inlineMd(line.slice(3))}</h2>`;
+    else if (line.startsWith('# ')) html += `<h1>${inlineMd(line.slice(2))}</h1>`;
     else if (line === '---') html += '<hr>';
+    else if (line.startsWith('  - ')) html += `<div class="md-li md-li-sub">${inlineMd(line.slice(4))}</div>`;
     else if (line.startsWith('- ')) html += `<div class="md-li">• ${inlineMd(line.slice(2))}</div>`;
     else if (line.trim() === '') html += '';
     else html += `<p>${inlineMd(line)}</p>`;
@@ -75,7 +84,20 @@ function renderMarkdown(md) {
 function inlineMd(text) {
   let escaped = escapeHtml(text);
   escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  escaped = escaped.replace(/_(.+?)_/g, '<em>$1</em>');
   return escaped;
+}
+
+async function loadUsage() {
+  const el = document.getElementById('usage-status');
+  try {
+    const res = await fetch('/api/analysis/usage/summary');
+    const u = await res.json();
+    const warn = u.budget_exceeded ? ' ⚠️ bütçe aşıldı, AI sentezi devre dışı kalır' : '';
+    el.textContent = `Bu ay LLM harcaması: $${u.month_spend_usd.toFixed(2)} / $${u.budget_usd.toFixed(2)}${warn}`;
+  } catch (e) {
+    el.textContent = '';
+  }
 }
 
 async function loadLatest() {
@@ -84,7 +106,8 @@ async function loadLatest() {
     const res = await fetch('/api/analysis/latest');
     const data = await res.json();
     if (!data.exists) return;
-    el.innerHTML = `<div class="report-meta muted small">Son üretim: ${data.created_at.replace('T', ' ').slice(0, 16)} UTC · tür: ${data.type}</div>` +
+    const llmBadge = data.llm ? ' · 🤖 AI sentezi dahil' : '';
+    el.innerHTML = `<div class="report-meta muted small">Son üretim: ${data.created_at.replace('T', ' ').slice(0, 16)} UTC · tür: ${data.type}${llmBadge}</div>` +
       renderMarkdown(data.markdown_report);
   } catch (e) {
     // sessiz geç — sayfa ilk açılışta rapor olmayabilir
@@ -95,13 +118,27 @@ async function runAnalysis() {
   const btn = document.getElementById('analyze-btn');
   const status = document.getElementById('analysis-status');
   const el = document.getElementById('report-container');
+  const useLlm = document.getElementById('use-llm-checkbox').checked;
   btn.disabled = true;
-  status.textContent = 'Analiz üretiliyor… (mevcut veritabanı verisinden, yeni veri çekmez)';
+  status.textContent = useLlm
+    ? 'Analiz üretiliyor… (haberler sınıflandırılıyor + AI sentezi, biraz sürebilir)'
+    : 'Analiz üretiliyor… (yalnızca deterministik, hızlı)';
   try {
-    const res = await fetch('/api/analysis/run', { method: 'POST' });
+    const res = await fetch(`/api/analysis/run?use_llm=${useLlm}`, { method: 'POST' });
     const data = await res.json();
-    status.textContent = `Tamamlandı: ${data.created_at.replace('T', ' ').slice(0, 16)} UTC`;
-    el.innerHTML = `<div class="report-meta muted small">Şimdi üretildi</div>` + renderMarkdown(data.markdown_report);
+    let statusMsg = `Tamamlandı: ${data.created_at.replace('T', ' ').slice(0, 16)} UTC`;
+    if (useLlm && !data.llm) {
+      const reasons = {
+        no_api_key: 'ANTHROPIC_API_KEY tanımlı değil',
+        budget_exceeded: 'aylık LLM bütçesi aşıldı',
+        request_failed: 'LLM isteği başarısız oldu',
+      };
+      statusMsg += ` — AI sentezi atlandı (${reasons[data.llm_meta.reason] || data.llm_meta.reason || 'bilinmeyen sebep'})`;
+    }
+    status.textContent = statusMsg;
+    const llmBadge = data.llm ? ' · 🤖 AI sentezi dahil' : '';
+    el.innerHTML = `<div class="report-meta muted small">Şimdi üretildi${llmBadge}</div>` + renderMarkdown(data.markdown_report);
+    await loadUsage();
   } catch (e) {
     status.textContent = 'Analiz üretme sırasında hata oluştu.';
   } finally {
@@ -110,5 +147,6 @@ async function runAnalysis() {
 }
 
 loadLatest();
+loadUsage();
 </script>
 {% endblock %}
