@@ -7,29 +7,116 @@
 </section>
 
 <section>
-  <h1>Panel</h1>
-  <p class="muted">
-    Faz 0 iskeleti hazır. Piyasa verisi, haber akışı ve analiz motoru henüz bağlı değil
-    (Faz 1). Bu sayfa; veri çekme, portföy ve rapor bileşenleri eklendikçe dolacak.
-  </p>
+  <div class="panel-header">
+    <h1>Panel</h1>
+    <button id="ingest-btn" onclick="runIngest()">🔄 Şimdi Veri Çek</button>
+  </div>
+  <p id="ingest-status" class="muted"></p>
 
+  <h2>Piyasa Özeti</h2>
+  <div id="market-cards" class="cards">
+    <p class="muted">Yükleniyor…</p>
+  </div>
+
+  <h2>Makro Göstergeler</h2>
+  <div id="macro-cards" class="cards">
+    <p class="muted">Yükleniyor…</p>
+  </div>
+
+  <h2>Yakında</h2>
   <div class="cards">
     <div class="card">
-      <h3>Piyasa Özeti</h3>
-      <p class="muted">Faz 1'de eklenecek.</p>
+      <h3>Haber Akışı</h3>
+      <p class="muted">Faz 1b'de eklenecek.</p>
     </div>
     <div class="card">
       <h3>Portföy</h3>
-      <p class="muted">Faz 1'de eklenecek.</p>
-    </div>
-    <div class="card">
-      <h3>Son Haberler</h3>
-      <p class="muted">Faz 1'de eklenecek.</p>
+      <p class="muted">Faz 1d'de eklenecek.</p>
     </div>
     <div class="card">
       <h3>Günlük Rapor</h3>
-      <p class="muted">Faz 1/2'de eklenecek.</p>
+      <p class="muted">Faz 1f / Faz 2'de eklenecek.</p>
     </div>
   </div>
 </section>
+
+<script>
+function fmtChange(pct) {
+  if (pct === null || pct === undefined) return '<span class="muted">—</span>';
+  const cls = pct > 0 ? 'pos' : (pct < 0 ? 'neg' : 'flat');
+  const sign = pct > 0 ? '+' : '';
+  return `<span class="change ${cls}">${sign}${pct.toFixed(2)}%</span>`;
+}
+
+async function loadMarketSummary() {
+  const el = document.getElementById('market-cards');
+  try {
+    const res = await fetch('/api/dashboard/market-summary');
+    const data = await res.json();
+    if (!data.instruments.length) {
+      el.innerHTML = '<p class="muted">Enstrüman bulunamadı.</p>';
+      return;
+    }
+    el.innerHTML = data.instruments.map(i => `
+      <div class="card">
+        <h3>${i.name}</h3>
+        <div class="price-row">
+          <span class="price">${i.last_close !== null ? i.last_close.toLocaleString('tr-TR', {maximumFractionDigits: 4}) : '—'}</span>
+          ${fmtChange(i.change_pct)}
+        </div>
+        <p class="muted small">${i.symbol} · ${i.currency}${i.as_of ? ' · ' + i.as_of.slice(0,10) : ' · veri yok'}</p>
+      </div>
+    `).join('');
+  } catch (e) {
+    el.innerHTML = '<p class="muted">Piyasa verisi yüklenemedi.</p>';
+  }
+}
+
+async function loadMacroSummary() {
+  const el = document.getElementById('macro-cards');
+  try {
+    const res = await fetch('/api/dashboard/macro-summary');
+    const data = await res.json();
+    if (!data.series.length) {
+      el.innerHTML = '<p class="muted">Henüz makro veri çekilmedi. "Şimdi Veri Çek" ile başlatabilirsiniz.</p>';
+      return;
+    }
+    el.innerHTML = data.series.map(s => `
+      <div class="card">
+        <h3>${s.name}</h3>
+        <div class="price-row">
+          <span class="price">${s.last_value !== null ? s.last_value.toLocaleString('tr-TR', {maximumFractionDigits: 4}) : '—'}</span>
+        </div>
+        <p class="muted small">${s.code} · ${s.source}${s.as_of ? ' · ' + s.as_of.slice(0,10) : ' · veri yok (API anahtarı eksik olabilir)'}</p>
+      </div>
+    `).join('');
+  } catch (e) {
+    el.innerHTML = '<p class="muted">Makro veri yüklenemedi.</p>';
+  }
+}
+
+async function runIngest() {
+  const btn = document.getElementById('ingest-btn');
+  const status = document.getElementById('ingest-status');
+  btn.disabled = true;
+  status.textContent = 'Veri çekiliyor… (birkaç kaynak, biraz sürebilir)';
+  try {
+    const res = await fetch('/api/ingest/run', { method: 'POST' });
+    const data = await res.json();
+    const priceOk = Object.values(data.prices).filter(p => p.ok).length;
+    const priceTotal = Object.keys(data.prices).length;
+    const macroOk = Object.values(data.macro).filter(m => m.ok).length;
+    const macroTotal = Object.keys(data.macro).length;
+    status.textContent = `Tamamlandı: piyasa ${priceOk}/${priceTotal}, makro ${macroOk}/${macroTotal} kaynak başarılı.`;
+    await Promise.all([loadMarketSummary(), loadMacroSummary()]);
+  } catch (e) {
+    status.textContent = 'Veri çekme sırasında hata oluştu.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+loadMarketSummary();
+loadMacroSummary();
+</script>
 {% endblock %}

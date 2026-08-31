@@ -58,6 +58,68 @@ nav a:hover { color: var(--text); }
 }
 
 .muted { color: var(--muted); }
+.small { font-size: 0.8rem; }
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.panel-header button {
+  background: var(--accent);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.panel-header button:hover { opacity: 0.9; }
+.panel-header button:disabled { opacity: 0.5; cursor: default; }
+
+.price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 4px 0;
+}
+.price { font-size: 1.25rem; font-weight: 600; }
+.change { font-size: 0.85rem; font-weight: 600; }
+.change.pos { color: #4caf50; }
+.change.neg { color: #f45b5b; }
+.change.flat { color: var(--muted); }
+
+.field-label {
+  display: block;
+  margin-top: 14px;
+  margin-bottom: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.card input[type="time"],
+.card input[type="number"] {
+  width: 100%;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+}
+.card button {
+  margin-top: 16px;
+  padding: 8px 16px;
+  background: var(--accent);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.card code {
+  background: var(--bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.85em;
+}
 
 .cards {
   display: grid;

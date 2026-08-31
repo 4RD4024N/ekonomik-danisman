@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Ayarlar — Ekonomik Danışman{% endblock %}
+{% block content %}
+<section>
+  <h1>Ayarlar</h1>
+
+  <div class="card" style="max-width:480px">
+    <h3>Veri Çekme Zamanlaması</h3>
+    <p class="muted small">
+      Günlük otomatik brifing saati ve (opsiyonel) sık aralıklı güncelleme.
+      Değişiklikler anında etkin olur.
+    </p>
+
+    <label class="field-label">Günlük brifing saati</label>
+    <input type="time" id="daily-time" />
+
+    <label class="field-label">Aralıklı güncelleme (dakika, 0 = kapalı)</label>
+    <input type="number" id="interval-minutes" min="0" step="5" />
+
+    <button onclick="saveSchedule()">Kaydet</button>
+    <p id="schedule-status" class="muted small"></p>
+  </div>
+
+  <div class="card" style="max-width:480px; margin-top:16px">
+    <h3>API Anahtarları</h3>
+    <p class="muted small">
+      API anahtarları güvenlik nedeniyle bu sayfadan değil, proje klasöründeki
+      <code>.env</code> dosyasından girilir. Bkz. <code>.env.example</code>.
+    </p>
+  </div>
+</section>
+
+<script>
+async function loadSchedule() {
+  const res = await fetch('/api/settings/schedule');
+  const data = await res.json();
+  document.getElementById('daily-time').value = data.daily_time;
+  document.getElementById('interval-minutes').value = data.interval_minutes;
+}
+
+async function saveSchedule() {
+  const status = document.getElementById('schedule-status');
+  const daily_time = document.getElementById('daily-time').value;
+  const interval_minutes = parseInt(document.getElementById('interval-minutes').value || '0', 10);
+  status.textContent = 'Kaydediliyor…';
+  try {
+    await fetch('/api/settings/schedule', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ daily_time, interval_minutes })
+    });
+    status.textContent = 'Kaydedildi.';
+  } catch (e) {
+    status.textContent = 'Kaydetme başarısız.';
+  }
+}
+
+loadSchedule();
+</script>
+{% endblock %}

@@ -24,7 +24,9 @@ class Settings(BaseSettings):
     )
 
     # Veri kaynağı API anahtarları (hepsi opsiyonel — eksikse o kaynak devre dışı kalır)
-    evds_api_key: str = ""
+    evds_api_key: str = ""  # eski kalıcı EVDS API anahtarı — TCMB'nin yeni EVDS sürümünde artık geçersiz
+    evds_username: str = ""  # yeni EVDS (evds3) web girişi — otomatik token yenileme için
+    evds_password: str = ""
     fred_api_key: str = ""
     finnhub_api_key: str = ""
     coingecko_api_key: str = ""

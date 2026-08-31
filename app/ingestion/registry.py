@@ -1,0 +1,168 @@
+"""Aktif veri kaynaklarını birbirine bağlayan orkestrasyon katmanı.
+
+- Piyasa verisi (Instrument tablosundaki her enstrüman): yfinance birincil,
+  başarısız olursa Stooq'a düşer (varsa eşleme), sonra kripto için CoinGecko.
+- Makro veri: kaynak alanına göre (evds | fred) ilgili modüle yönlendirilir.
+
+Bir kaynak tamamen çökse bile diğer enstrümanların çekilmesi engellenmez —
+her enstrüman kendi try/except kapsamında işlenir (PLAN.md § 5.4 Dayanıklılık).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import structlog
+from sqlmodel import Session, select
+
+from app.ingestion import crypto_coingecko, macro_evds, macro_fred, market_stooq, market_yfinance
+from app.ingestion.base import FetchResult
+from app.models import AssetClass, Instrument, MacroObservation, MacroSeries, Price
+
+log = structlog.get_logger()
+
+# yfinance sembolünden Stooq sembolüne eşleme — yalnızca yedek olarak devreye girer.
+# Kapsam: seed.py'deki varsayılan liste. Yeni enstrüman eklendiğinde burada da eşleme
+# tanımlanmazsa Stooq fallback'i o sembol için sessizce atlanır (hata değil).
+YFINANCE_TO_STOOQ = {
+    "XU100.IS": "xu100",
+    "USDTRY=X": "usdtry",
+    "EURTRY=X": "eurtry",
+    "GC=F": "xauusd",
+    "BZ=F": "cb.f",
+    "^GSPC": "^spx",
+    "^NDX": "^ndx",
+    "^TNX": "10usy.b",
+    "DX-Y.NYB": "dxy.f",
+}
+
+CRYPTO_SYMBOLS = set(crypto_coingecko.COIN_ID_MAP.keys())
+
+
+def fetch_prices_for_instrument(instrument: Instrument) -> tuple[list, FetchResult]:
+    """Bir enstrüman için fallback zinciriyle fiyat noktalarını döner."""
+    symbol = instrument.symbol
+
+    if symbol in CRYPTO_SYMBOLS or instrument.asset_class == AssetClass.CRYPTO:
+        points = crypto_coingecko.fetch_history(symbol)
+        if points:
+            return points, FetchResult(source=crypto_coingecko.NAME, ok=True, points_fetched=len(points))
+        return [], FetchResult(source=crypto_coingecko.NAME, ok=False, error="no_data")
+
+    points = market_yfinance.fetch_history(symbol)
+    if points:
+        return points, FetchResult(source=market_yfinance.NAME, ok=True, points_fetched=len(points))
+
+    stooq_symbol = YFINANCE_TO_STOOQ.get(symbol)
+    if stooq_symbol:
+        points = market_stooq.fetch_history(stooq_symbol)
+        if points:
+            return points, FetchResult(source=market_stooq.NAME, ok=True, points_fetched=len(points))
+
+    return [], FetchResult(source=market_yfinance.NAME, ok=False, error="all_sources_failed")
+
+
+def ingest_all_prices(session: Session) -> dict[str, FetchResult]:
+    """Aktif tüm enstrümanlar için fiyat çeker ve SQLite'a yazar (upsert-benzeri: aynı
+    instrument+date için yeni kayıt eklemez)."""
+    results: dict[str, FetchResult] = {}
+    instruments = session.exec(select(Instrument).where(Instrument.active == True)).all()  # noqa: E712
+
+    for instrument in instruments:
+        points, result = fetch_prices_for_instrument(instrument)
+        results[instrument.symbol] = result
+
+        if not points:
+            log.warning("ingest.price_failed", symbol=instrument.symbol, source=result.source)
+            continue
+
+        existing_dates = set(
+            session.exec(
+                select(Price.date).where(Price.instrument_id == instrument.id)
+            ).all()
+        )
+        new_count = 0
+        for p in points:
+            day = p.date.replace(hour=0, minute=0, second=0, microsecond=0)
+            if day in existing_dates:
+                continue
+            session.add(
+                Price(
+                    instrument_id=instrument.id,
+                    date=day,
+                    open=p.open,
+                    high=p.high,
+                    low=p.low,
+                    close=p.close,
+                    volume=p.volume,
+                    source=result.source,
+                )
+            )
+            existing_dates.add(day)
+            new_count += 1
+        if new_count:
+            session.commit()
+        log.info("ingest.price_ok", symbol=instrument.symbol, source=result.source, new=new_count)
+
+    return results
+
+
+MACRO_SOURCES = {
+    "evds": macro_evds,
+    "fred": macro_fred,
+}
+
+
+def ingest_macro_series(session: Session, code: str, source: str, name: str, series_code: str) -> FetchResult:
+    """Tek bir makro seriyi çeker ve SQLite'a yazar. Seri kaydı yoksa oluşturur."""
+    module = MACRO_SOURCES.get(source)
+    if module is None:
+        return FetchResult(source=source, ok=False, error="unknown_source")
+
+    series = session.exec(select(MacroSeries).where(MacroSeries.code == code)).first()
+    if series is None:
+        series = MacroSeries(code=code, name=name, source=source)
+        session.add(series)
+        session.commit()
+        session.refresh(series)
+
+    points = module.fetch_series(series_code)
+    if not points:
+        return FetchResult(source=source, ok=False, error="no_data_or_no_key")
+
+    existing_dates = set(
+        session.exec(
+            select(MacroObservation.date).where(MacroObservation.series_id == series.id)
+        ).all()
+    )
+    new_count = 0
+    for p in points:
+        day = p.date.replace(hour=0, minute=0, second=0, microsecond=0)
+        if day in existing_dates:
+            continue
+        session.add(MacroObservation(series_id=series.id, date=day, value=p.value))
+        existing_dates.add(day)
+        new_count += 1
+    if new_count:
+        session.commit()
+
+    log.info("ingest.macro_ok", code=code, source=source, new=new_count)
+    return FetchResult(source=source, ok=True, points_fetched=new_count)
+
+
+def ingest_all_macro(session: Session) -> dict[str, FetchResult]:
+    """PLAN.md'de öngörülen çekirdek makro serileri çeker (anahtar yoksa o seri atlanır)."""
+    plan = [
+        ("FED_FUNDS_RATE", "fred", "Fed Funds Rate", macro_fred.SERIES["FED_FUNDS_RATE"]),
+        ("US_CPI", "fred", "US CPI (All Urban)", macro_fred.SERIES["US_CPI"]),
+        ("US_10Y_YIELD", "fred", "US 10Y Treasury Yield", macro_fred.SERIES["US_10Y_YIELD"]),
+        ("US_2Y_YIELD", "fred", "US 2Y Treasury Yield", macro_fred.SERIES["US_2Y_YIELD"]),
+        ("VIX", "fred", "CBOE Volatility Index", macro_fred.SERIES["VIX"]),
+        ("TCMB_POLICY_RATE", "evds", "TCMB Politika Faizi (1 Hafta Repo)", macro_evds.SERIES["TCMB_POLICY_RATE"]),
+        ("TR_CPI", "evds", "Türkiye TÜFE (Yıllık %)", macro_evds.SERIES["TR_CPI"]),
+        ("USDTRY_OFFICIAL", "evds", "USD/TRY (TCMB Resmi)", macro_evds.SERIES["USDTRY_OFFICIAL"]),
+    ]
+    results: dict[str, FetchResult] = {}
+    for code, source, name, series_code in plan:
+        results[code] = ingest_macro_series(session, code, source, name, series_code)
+    return results

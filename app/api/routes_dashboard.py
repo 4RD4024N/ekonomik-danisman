@@ -1,0 +1,90 @@
+"""Dashboard verisi ve manuel veri çekme tetikleyicisi (Faz 1a)."""
+
+from __future__ import annotations
+
+import structlog
+from fastapi import APIRouter
+from sqlmodel import Session, select
+
+from app.db import engine
+from app.ingestion.registry import ingest_all_macro, ingest_all_prices
+from app.models import Instrument, MacroObservation, MacroSeries, Price
+
+log = structlog.get_logger()
+router = APIRouter()
+
+
+@router.post("/api/ingest/run")
+def run_ingest():
+    """Manuel 'Şimdi Analiz Et' öncesi/panelinden tetiklenen veri çekme.
+    Tüm aktif enstrümanların fiyatlarını ve çekirdek makro serileri günceller.
+    Bir kaynak başarısız olsa bile diğerleri işlenir; sonuç özeti döner.
+    """
+    with Session(engine) as session:
+        price_results = ingest_all_prices(session)
+        macro_results = ingest_all_macro(session)
+
+    return {
+        "prices": {k: {"ok": v.ok, "fetched": v.points_fetched, "source": v.source, "error": v.error} for k, v in price_results.items()},
+        "macro": {k: {"ok": v.ok, "fetched": v.points_fetched, "source": v.source, "error": v.error} for k, v in macro_results.items()},
+    }
+
+
+@router.get("/api/dashboard/market-summary")
+def market_summary():
+    """Her aktif enstrüman için son iki kapanış ve % değişim (dashboard kartları için)."""
+    with Session(engine) as session:
+        instruments = session.exec(select(Instrument).where(Instrument.active == True)).all()  # noqa: E712
+        summary = []
+        for inst in instruments:
+            last_two = session.exec(
+                select(Price)
+                .where(Price.instrument_id == inst.id)
+                .order_by(Price.date.desc())
+                .limit(2)
+            ).all()
+            entry = {
+                "symbol": inst.symbol,
+                "name": inst.name,
+                "asset_class": inst.asset_class,
+                "currency": inst.currency,
+                "last_close": None,
+                "prev_close": None,
+                "change_pct": None,
+                "as_of": None,
+            }
+            if last_two:
+                entry["last_close"] = last_two[0].close
+                entry["as_of"] = last_two[0].date.isoformat()
+                if len(last_two) == 2 and last_two[1].close:
+                    entry["prev_close"] = last_two[1].close
+                    entry["change_pct"] = round(
+                        (last_two[0].close - last_two[1].close) / last_two[1].close * 100, 2
+                    )
+            summary.append(entry)
+        return {"instruments": summary}
+
+
+@router.get("/api/dashboard/macro-summary")
+def macro_summary():
+    """Her makro seri için son gözlem (dashboard kartları için)."""
+    with Session(engine) as session:
+        series_list = session.exec(select(MacroSeries)).all()
+        summary = []
+        for s in series_list:
+            last_obs = session.exec(
+                select(MacroObservation)
+                .where(MacroObservation.series_id == s.id)
+                .order_by(MacroObservation.date.desc())
+                .limit(1)
+            ).first()
+            summary.append(
+                {
+                    "code": s.code,
+                    "name": s.name,
+                    "source": s.source,
+                    "last_value": last_obs.value if last_obs else None,
+                    "as_of": last_obs.date.isoformat() if last_obs else None,
+                }
+            )
+        return {"series": summary}

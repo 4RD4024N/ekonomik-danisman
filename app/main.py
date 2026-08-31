@@ -15,9 +15,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 
+from app.api.routes_dashboard import router as dashboard_router
+from app.api.routes_settings import router as settings_router
 from app.config import BASE_DIR, get_settings
 from app.db import engine, init_db
 from app.models import DisclaimerAck
+from app.scheduler import shutdown_scheduler, start_scheduler
 from app.seed import seed_default_instruments
 
 log = structlog.get_logger()
@@ -31,14 +34,22 @@ async def lifespan(app: FastAPI):
         added = seed_default_instruments(session)
         if added:
             log.info("seed.instruments", added=added)
+
+    if settings.app_env != "test":
+        start_scheduler()
+
     log.info("app.started", host=settings.app_host, port=settings.app_port)
     yield
+    if settings.app_env != "test":
+        shutdown_scheduler()
     log.info("app.stopped")
 
 
 app = FastAPI(title="Ekonomik Danışman", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "app" / "static")), name="static")
 templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
+app.include_router(dashboard_router)
+app.include_router(settings_router)
 
 DISCLAIMER_VERSION = "1"
 
@@ -81,6 +92,11 @@ def disclaimer_accept():
         session.add(DisclaimerAck(version=DISCLAIMER_VERSION))
         session.commit()
     return RedirectResponse(url="/", status_code=303)
+
+
+@app.get("/settings")
+def settings_page(request: Request):
+    return templates.TemplateResponse(request=request, name="settings.html", context={})
 
 
 @app.get("/health")

@@ -105,13 +105,38 @@ Kullanıcı tercihi: *"Karar planlama aşamasında verilsin — ücretsiz vs üc
 |---|---|---|---|---|
 | **yfinance** (Yahoo Finance, resmi olmayan) | Global hisse, endeks, döviz, emtia, kripto, ABD tahvil getirileri | Ücretsiz | Rate limit belirsiz, ara sıra bozulur; ticari kullanımda gri alan ama kişisel kullanım OK | ✅ Birincil |
 | **Stooq** (stooq.com CSV) | Endeks, döviz, emtia, bazı hisseler; günlük veri | Ücretsiz | yfinance yedeği olarak iyi | ✅ Yedek |
-| **TCMB EVDS** (evds3.tcmb.gov.tr) | USD/TRY, EUR/TRY resmi kurları, altın, faiz, tüm TR makro | Ücretsiz (API key gerekli) | Günlük güncelleme; intraday yok | ✅ TR kur & makro için birincil |
+| **TCMB EVDS** (evds3.tcmb.gov.tr) | USD/TRY, EUR/TRY resmi kurları, altın, faiz, tüm TR makro | Ücretsiz | Günlük güncelleme; intraday yok. ⚠️ 2026 yenilemesiyle eski kalıcı API-anahtarı sistemi kapandı — artık kullanıcı adı/şifre ile login + ~4 saatte bir yenilenen JWT gerekiyor (bkz. § 3.1.1) | ✅ TR kur & makro için birincil |
 | **FRED** (St. Louis Fed) | ABD & global makro: Fed funds, CPI, işsizlik, DGS10, VIX | Ücretsiz (API key) | Çok güvenilir, tarihsel derinlik | ✅ Global makro için birincil |
 | **Borsa İstanbul / borsapy, isyatirimhisse** | BIST endeks & hisse, TL bazlı | Ücretsiz (kütüphane) | Topluluk kütüphaneleri; kırılganlık riski | ✅ BIST için birincil, yfinance (`.IS` sonekiyle) yedek |
 | **CoinGecko** | Kripto fiyat, hacim, market cap | Ücretsiz tier (~30 çağrı/dk) | API key opsiyonel | ✅ Kripto için birincil |
 | **Alpha Vantage** | Hisse, forex, kripto, 50+ teknik gösterge, haber+sentiment | Ücretsiz: 25 çağrı/gün (çok kısıtlı); Premium $50+/ay | Ücretsiz tier yetersiz | ⚠️ Sadece opsiyonel/ileri |
 | **Finnhub** | Hisse, şirket haberleri, kazanç takvimi | Ücretsiz: 60 çağrı/dk | İyi ücretsiz tier | ✅ Şirket haberleri & kazanç takvimi için değerli |
 | **Twelve Data** | Global piyasa, intraday | Ücretsiz: 800 çağrı/gün, 8/dk | BIST dahil | 🔄 Alternatif |
+
+#### 3.1.1 TCMB EVDS — 2026 kimlik doğrulama değişikliği (önemli)
+
+Faz 1a sırasında keşfedildi: TCMB, EVDS'i 2026'da tamamen yeniledi (React SPA,
+`evds3.tcmb.gov.tr`). Eski `evds2.tcmb.gov.tr/service/evds` GET-API'si ve kalıcı
+"API anahtarı" (profilden alınan sabit key) artık **çalışmıyor** — istek 302 ile
+`evds3`'e yönlendirilip yalnızca web arayüzünün HTML'i dönüyor.
+
+Yeni sistem:
+- Endpoint: `POST https://evds3.tcmb.gov.tr/igmevdsms-dis/serieList/baslangicBitis`
+  Gövde: `{"frequency": <int>, "series": ["TP.XXX", ...], "datagroups": [null]}`
+- Kimlik doğrulama: kullanıcı adı/şifre ile login sonrası dönen bir JWT
+  (`accessToken`, cookie olarak taşınıyor). Token ömrü **4 saat** (JWT `exp` alanından
+  doğrulandı).
+- **Login endpoint'i henüz kesinleşmedi** (`app/ingestion/macro_evds.py` içinde
+  `TODO(evds-login)` ile işaretli) — `/igmevdsms-dis/login` ve `/igmevdsms-dis/authenticate`
+  405 dönüyor (doğru path, yanlış method/body ihtimali yüksek), tarayıcı network
+  trafiğinden gerçek login isteği yakalanınca tamamlanacak.
+
+**Karar (kullanıcı onaylı):** Kalıcı API-key alternatifi kalmadığı için sistem,
+`.env` içindeki `EVDS_USERNAME`/`EVDS_PASSWORD` ile **otomatik login olup token'ı
+kendi yeniler** (bkz. `app/ingestion/macro_evds.py` — `_get_token()`, ~4 saatte bir
+otomatik yeniden login). Bu, TCMB'nin resmi/dokümante bir API'si değil, web
+arayüzünün gayri-resmi kullanımıdır; site tekrar değişirse bu modül yeniden
+uyarlanmalı (riskler bölümüne eklendi, bkz. § 10).
 
 ### 3.2 Haber verisi
 
@@ -220,18 +245,20 @@ tehlikesi, girdi kalitesine çok bağımlı (RSS başlık-only ise sığ kalır)
 ## 5. Özellikler (Fonksiyonel Gereksinimler)
 
 ### 5.1 Faz 1 — MVP (LLM'siz, çalışan iskelet)
-- [ ] Piyasa verisi ingestion: tüm varlık sınıfları için günlük fiyat/değişim çekme (yfinance/EVDS/FRED/CoinGecko)
-- [ ] Haber ingestion: RSS ağından başlık+özet+link toplama, SQLite'a yazma, de-dup
-- [ ] Makro seri ingestion: TCMB faizi, Fed faizi, TÜFE, CPI, VIX, DXY, getiri eğrisi
-- [ ] Deterministik analiz motoru: teknik göstergeler + makro rejim + korelasyon uyarıları
-- [ ] Portföy modülü: pozisyon girişi (varlık, miktar, maliyet, para birimi), güncel değerleme, dağılım grafiği
-- [ ] Dashboard: piyasa özeti kartları, portföy değeri & dağılımı, son haberler, deterministik sinyal tablosu
-- [ ] Rapor sayfası: "Günlük Piyasa Durumu" — sayısal özet + haber başlıkları, disclaimer başta/sonda
-- [ ] Scheduler: günde 1 otomatik veri çekme + rapor üretimi (sabah brifingi, saat ayarlanabilir)
-- [ ] Manuel "Şimdi Analiz Et" butonu
-- [ ] Ayarlar sayfası: izlenen enstrümanlar, RSS kaynakları, API anahtarları (.env), çalışma saati/sıklığı
-- [ ] İlk açılış disclaimer modal + kabul kaydı
-- [ ] SQLite şema + migration (Alembic veya basit init)
+- [x] Piyasa verisi ingestion: tüm varlık sınıfları için günlük fiyat/değişim çekme
+      (yfinance birincil + Stooq yedek + CoinGecko kripto) — `app/ingestion/registry.py`
+- [x] Makro seri ingestion: Fed faizi, CPI, 10Y/2Y getiri, VIX (FRED, çalışıyor);
+      TCMB politika faizi/TÜFE/USDTRY resmi kur (EVDS — login akışı tamamlanmayı bekliyor, § 3.1.1)
+- [ ] Haber ingestion: RSS ağından başlık+özet+link toplama, SQLite'a yazma, de-dup (Faz 1b)
+- [ ] Deterministik analiz motoru: teknik göstergeler + makro rejim + korelasyon uyarıları (Faz 1c)
+- [ ] Portföy modülü: pozisyon girişi (varlık, miktar, maliyet, para birimi), güncel değerleme, dağılım grafiği (Faz 1d)
+- [x] Dashboard: piyasa özeti kartları + makro gösterge kartları (haber/portföy/rapor Faz 1b-1f'de eklenecek)
+- [ ] Rapor sayfası: "Günlük Piyasa Durumu" — sayısal özet + haber başlıkları, disclaimer başta/sonda (Faz 1e)
+- [x] Scheduler: günde 1 otomatik veri çekme (saat ayarlanabilir) + opsiyonel aralıklı güncelleme — `app/scheduler.py`, `/settings`
+- [x] Manuel "Şimdi Veri Çek" butonu (dashboard) — rapor üretimiyle birleşimi Faz 1e'de
+- [x] Ayarlar sayfası (zamanlama) — izlenen enstrümanlar/RSS kaynakları yönetimi Faz 1b/1d'de eklenecek
+- [x] İlk açılış disclaimer modal + kabul kaydı
+- [x] SQLite şema + init (`create_all` — basit MVP için Alembic yerine yeterli)
 
 ### 5.2 Faz 2 — LLM Sentez
 - [ ] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması (kural + Haiku)
@@ -401,6 +428,7 @@ ekonomik-danisman/
 | Risk | Etki | Azaltım |
 |---|---|---|
 | Ücretsiz veri kaynağı bozulur/kapanır (yfinance, borsapy) | Veri kesintisi | Çoklu kaynak + `DataSource` soyutlaması + Stooq/EVDS yedek + "veri eski" uyarısı |
+| TCMB EVDS resmi olmayan web-login akışına dayanıyor (§3.1.1) — TCMB tekrar değiştirirse kırılır | TR makro/kur verisi kesintiye uğrar | USD/TRY zaten yfinance/Stooq'tan da geliyor (yedek); EVDS sadece TCMB-özel seriler (politika faizi, TÜFE) için tek kaynak — kesintide "veri eski" uyarısı gösterilir, sistemin geri kalanı çalışmaya devam eder |
 | RSS başlık-only → sığ analiz | Tavsiye kalitesi düşer | Çok kaynak (aynı olay çok açıdan) + Finnhub şirket haberi + Faz 3'te ücretli seçenek |
 | LLM halüsinasyonu / aşırı güven | Yanlış yönlendirme | Deterministik zeminleme + "sadece veriye dayan" prompt + her madde izlenebilir + kesin dil yasak + karşı-senaryo zorunlu |
 | Yasal sorumluluk | Hukuki risk | Güçlü disclaimer (modal + her rapor + dosya) + tek kullanıcı/local + "yatırım tavsiyesi değildir" her yerde + SPK atfı |

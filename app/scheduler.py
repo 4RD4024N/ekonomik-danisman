@@ -1,0 +1,132 @@
+"""APScheduler işleri — günlük otomatik veri çekimi + ayarlanabilir sıklık (Faz 1a/1f).
+
+PLAN.md § 5.1: "Scheduler: günde 1 otomatik veri çekme ... + istenilen sıklıkta güncelleme".
+Zamanlama ayarları Setting tablosundan okunur (Ayarlar sayfası bunları değiştirebilir);
+uygulama başlarken varsayılan değerler settings.daily_briefing_time'dan seed edilir.
+"""
+
+from __future__ import annotations
+
+import structlog
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
+from sqlmodel import Session, select
+
+from app.config import get_settings
+from app.db import engine
+from app.ingestion.registry import ingest_all_macro, ingest_all_prices
+from app.models import Setting
+
+log = structlog.get_logger()
+
+DAILY_JOB_ID = "daily_ingest"
+INTERVAL_JOB_ID = "interval_ingest"
+
+SETTING_DAILY_TIME = "schedule.daily_time"          # HH:MM
+SETTING_INTERVAL_MINUTES = "schedule.interval_minutes"  # "" veya sayı (0/boş = kapalı)
+
+_scheduler: BackgroundScheduler | None = None
+
+
+def run_ingest_job() -> None:
+    """Hem fiyat hem makro veriyi çeker. Hatalar (kaynak bazlı) zaten registry içinde
+    yutulup loglanıyor; burada sadece genel bir özet log'u atılır."""
+    log.info("scheduler.ingest_start")
+    with Session(engine) as session:
+        price_results = ingest_all_prices(session)
+        macro_results = ingest_all_macro(session)
+    price_ok = sum(1 for r in price_results.values() if r.ok)
+    macro_ok = sum(1 for r in macro_results.values() if r.ok)
+    log.info(
+        "scheduler.ingest_done",
+        prices_ok=f"{price_ok}/{len(price_results)}",
+        macro_ok=f"{macro_ok}/{len(macro_results)}",
+    )
+
+
+def _get_setting(session: Session, key: str, default: str) -> str:
+    row = session.exec(select(Setting).where(Setting.key == key)).first()
+    return row.value if row and row.value else default
+
+
+def _parse_hhmm(value: str) -> tuple[int, int]:
+    try:
+        hh, mm = value.split(":")
+        return int(hh), int(mm)
+    except (ValueError, AttributeError):
+        return 8, 30
+
+
+def start_scheduler() -> BackgroundScheduler:
+    """Scheduler'ı kurar ve başlatır. app.main lifespan'inden çağrılır."""
+    global _scheduler
+    settings = get_settings()
+
+    with Session(engine) as session:
+        daily_time = _get_setting(session, SETTING_DAILY_TIME, settings.daily_briefing_time)
+        interval_minutes_raw = _get_setting(session, SETTING_INTERVAL_MINUTES, "")
+
+    scheduler = BackgroundScheduler(timezone="Europe/Istanbul")
+
+    hh, mm = _parse_hhmm(daily_time)
+    scheduler.add_job(
+        run_ingest_job,
+        trigger=CronTrigger(hour=hh, minute=mm),
+        id=DAILY_JOB_ID,
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
+    log.info("scheduler.daily_job_registered", time=f"{hh:02d}:{mm:02d}")
+
+    if interval_minutes_raw.strip().isdigit() and int(interval_minutes_raw) > 0:
+        minutes = int(interval_minutes_raw)
+        scheduler.add_job(
+            run_ingest_job,
+            trigger=IntervalTrigger(minutes=minutes),
+            id=INTERVAL_JOB_ID,
+            replace_existing=True,
+        )
+        log.info("scheduler.interval_job_registered", minutes=minutes)
+
+    scheduler.start()
+    _scheduler = scheduler
+    return scheduler
+
+
+def reconfigure_interval(minutes: int | None) -> None:
+    """Ayarlar sayfasından sıklık değiştirildiğinde çağrılır. None/0 -> aralıklı iş kapatılır."""
+    if _scheduler is None:
+        return
+    if _scheduler.get_job(INTERVAL_JOB_ID):
+        _scheduler.remove_job(INTERVAL_JOB_ID)
+    if minutes and minutes > 0:
+        _scheduler.add_job(
+            run_ingest_job,
+            trigger=IntervalTrigger(minutes=minutes),
+            id=INTERVAL_JOB_ID,
+            replace_existing=True,
+        )
+        log.info("scheduler.interval_reconfigured", minutes=minutes)
+    else:
+        log.info("scheduler.interval_disabled")
+
+
+def reconfigure_daily_time(hhmm: str) -> None:
+    if _scheduler is None:
+        return
+    hh, mm = _parse_hhmm(hhmm)
+    _scheduler.add_job(
+        run_ingest_job,
+        trigger=CronTrigger(hour=hh, minute=mm),
+        id=DAILY_JOB_ID,
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
+    log.info("scheduler.daily_reconfigured", time=f"{hh:02d}:{mm:02d}")
+
+
+def shutdown_scheduler() -> None:
+    if _scheduler is not None:
+        _scheduler.shutdown(wait=False)
+        log.info("scheduler.stopped")
