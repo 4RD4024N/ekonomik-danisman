@@ -201,6 +201,14 @@ nav a:hover { color: var(--text); }
 }
 .card h3 { margin-top: 0; }
 
+.card-link {
+  display: block;
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 0.15s;
+}
+.card-link:hover { border-color: var(--accent); }
+
 .disclaimer-footer {
   border-top: 1px solid var(--border);
   padding: 14px 24px;

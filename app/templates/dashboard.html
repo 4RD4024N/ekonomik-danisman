@@ -28,16 +28,16 @@
     <p class="muted">Yükleniyor…</p>
   </div>
 
-  <h2>Yakında</h2>
+  <h2>Özet</h2>
   <div class="cards">
-    <div class="card">
+    <a href="/portfolio" class="card card-link">
       <h3>Portföy</h3>
-      <p class="muted">Faz 1d'de eklenecek.</p>
-    </div>
-    <div class="card">
-      <h3>Günlük Rapor</h3>
-      <p class="muted">Faz 1f / Faz 2'de eklenecek.</p>
-    </div>
+      <div id="portfolio-summary-mini"><p class="muted small">Yükleniyor…</p></div>
+    </a>
+    <a href="/analysis" class="card card-link">
+      <h3>Son Analiz</h3>
+      <div id="analysis-summary-mini"><p class="muted small">Yükleniyor…</p></div>
+    </a>
   </div>
 </section>
 
@@ -134,6 +134,41 @@ async function loadNews() {
   }
 }
 
+async function loadPortfolioSummaryMini() {
+  const el = document.getElementById('portfolio-summary-mini');
+  try {
+    const res = await fetch('/api/portfolio');
+    const data = await res.json();
+    const s = data.summary;
+    if (!s.positions_count) {
+      el.innerHTML = '<p class="muted small">Henüz pozisyon eklenmedi.</p>';
+      return;
+    }
+    const value = s.total_market_value !== null
+      ? s.total_market_value.toLocaleString('tr-TR', {maximumFractionDigits: 0}) + ' TRY'
+      : `${s.priced_count}/${s.positions_count} fiyatlandı`;
+    el.innerHTML = `<div class="price">${value}</div><p class="muted small">${s.positions_count} pozisyon</p>`;
+  } catch (e) {
+    el.innerHTML = '<p class="muted small">Yüklenemedi.</p>';
+  }
+}
+
+async function loadAnalysisSummaryMini() {
+  const el = document.getElementById('analysis-summary-mini');
+  try {
+    const res = await fetch('/api/analysis/latest');
+    const data = await res.json();
+    if (!data.exists) {
+      el.innerHTML = '<p class="muted small">Henüz analiz üretilmedi.</p>';
+      return;
+    }
+    const llmBadge = data.llm ? ' · 🤖 AI dahil' : '';
+    el.innerHTML = `<p class="muted small">${data.created_at.replace('T', ' ').slice(0, 16)} UTC${llmBadge}</p>`;
+  } catch (e) {
+    el.innerHTML = '<p class="muted small">Yüklenemedi.</p>';
+  }
+}
+
 async function runIngest() {
   const btn = document.getElementById('ingest-btn');
   const status = document.getElementById('ingest-status');
@@ -158,5 +193,7 @@ async function runIngest() {
 loadMarketSummary();
 loadMacroSummary();
 loadNews();
+loadPortfolioSummaryMini();
+loadAnalysisSummaryMini();
 </script>
 {% endblock %}
