@@ -85,9 +85,14 @@ def ingest_stream():
     )
 
 
+SPARKLINE_DAYS = 14
+
+
 @router.get("/api/dashboard/market-summary")
 def market_summary():
-    """Her aktif enstrüman için son iki kapanış ve % değişim (dashboard kartları için)."""
+    """Her aktif enstrüman için son iki kapanış, % değişim ve son 14 günlük kapanış
+    serisi (mini sparkline grafiği için — PLAN.md § 5.3.3, kullanıcı talebi:
+    "arayüzü daha kaliteli ve animasyonlu hale getir")."""
     with Session(engine) as session:
         instruments = session.exec(select(Instrument).where(Instrument.active == True)).all()  # noqa: E712
         summary = []
@@ -98,6 +103,12 @@ def market_summary():
                 .order_by(Price.date.desc())
                 .limit(2)
             ).all()
+            sparkline_rows = session.exec(
+                select(Price)
+                .where(Price.instrument_id == inst.id)
+                .order_by(Price.date.desc())
+                .limit(SPARKLINE_DAYS)
+            ).all()
             entry = {
                 "symbol": inst.symbol,
                 "name": inst.name,
@@ -107,6 +118,7 @@ def market_summary():
                 "prev_close": None,
                 "change_pct": None,
                 "as_of": None,
+                "sparkline": [p.close for p in reversed(sparkline_rows)],
             }
             if last_two:
                 entry["last_close"] = last_two[0].close

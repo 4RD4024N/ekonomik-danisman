@@ -96,14 +96,8 @@
 <script>
 let allocationChart = null;
 const ASSET_CLASS_LABELS = {
-  bist: "BIST", fx: "Döviz", commodity: "Emtia", global_equity: "Global Hisse", crypto: "Kripto", rate_bond: "Faiz/Tahvil"
+  bist: "BIST", fx: "Döviz", commodity: "Emtia", global_equity: "Global Hisse", crypto: "Kripto", rate_bond: "Faiz/Tahvil", fund: "Fon"
 };
-
-function escapeHtml(s) {
-  const div = document.createElement('div');
-  div.textContent = s;
-  return div.innerHTML;
-}
 
 function toggleOpenForm() {
   document.getElementById('open-form').classList.toggle('hidden');

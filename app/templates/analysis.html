@@ -26,12 +26,6 @@
 </div>
 
 <script>
-function escapeHtml(s) {
-  const div = document.createElement('div');
-  div.textContent = s;
-  return div.innerHTML;
-}
-
 // Basit bir markdown -> HTML dönüştürücü (tablo, başlık, liste, kalın/italik metin,
 // yatay çizgi). Harici kütüphane gerektirmemesi için kasıtlı olarak minimal tutuldu.
 function renderMarkdown(md) {

@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ symbol }} — Ekonomik Danışman{% endblock %}
 {% block content %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+
 <section class="hero-notice">
   ⚠️ <strong>Yatırım tavsiyesi değildir.</strong> Aşağıdaki veriler bilgilendirme
   amaçlıdır, alım/satım önerisi değildir.
@@ -17,24 +19,6 @@
 
 <script>
 const SYMBOL = "{{ symbol }}";
-
-function escapeHtml(s) {
-  const div = document.createElement('div');
-  div.textContent = s;
-  return div.innerHTML;
-}
-
-function fmtChange(pct) {
-  if (pct === null || pct === undefined) return '<span class="muted">—</span>';
-  const cls = pct > 0 ? 'pos' : (pct < 0 ? 'neg' : 'flat');
-  const sign = pct > 0 ? '+' : '';
-  return `<span class="change ${cls}">${sign}${pct.toFixed(2)}%</span>`;
-}
-
-function fmtNum(v, opts) {
-  if (v === null || v === undefined) return '—';
-  return v.toLocaleString('tr-TR', opts || {maximumFractionDigits: 4});
-}
 
 const TREND_LABELS = {yukari: 'Yukarı trend', asagi: 'Aşağı trend', notr: 'Nötr', yetersiz_veri: 'Yetersiz veri'};
 const RSI_LABELS = {asiri_satim: 'Aşırı satım', asiri_alim: 'Aşırı alım', notr: 'Nötr', yetersiz_veri: 'Yetersiz veri'};
@@ -80,13 +64,13 @@ async function loadDetail() {
       html += `
         <div class="card">
           <h3>Son Birim Pay Değeri</h3>
-          <div class="price-row"><span class="price">${fmtNum(s.last_close)}</span>${fmtChange(s.change_pct_1d)}</div>
+          <div class="price-row"><span class="price">${fmtNum(s.last_close, {maximumFractionDigits: 4})}</span>${fmtChange(s.change_pct_1d)}</div>
           <p class="muted small">TRY</p>
         </div>
         <div class="card">
           <h3>Trend</h3>
           <p>${TREND_LABELS[s.trend] || s.trend}</p>
-          <p class="muted small">MA50: ${fmtNum(s.ma50)} · MA200: ${fmtNum(s.ma200)}</p>
+          <p class="muted small">MA50: ${fmtNum(s.ma50, {maximumFractionDigits: 4})} · MA200: ${fmtNum(s.ma200, {maximumFractionDigits: 4})}</p>
         </div>
         <div class="card">
           <h3>RSI(14)</h3>
@@ -102,10 +86,48 @@ async function loadDetail() {
     }
     html += '</div>';
 
+    if (d.price_history && d.price_history.length >= 2) {
+      html += '<h2>Fiyat Geçmişi</h2><div class="card price-chart-card"><canvas id="price-chart"></canvas></div>';
+    }
+
     el.innerHTML = html;
+    if (d.price_history && d.price_history.length >= 2) renderPriceChart(d.price_history);
   } catch (e) {
     el.innerHTML = '<p class="muted">Fon detayı yüklenemedi.</p>';
   }
+}
+
+function renderPriceChart(history) {
+  if (typeof Chart === 'undefined') return;
+  const canvas = document.getElementById('price-chart');
+  if (!canvas) return;
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  const accentDim = getComputedStyle(document.documentElement).getPropertyValue('--accent-dim').trim();
+  new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels: history.map(p => p.date),
+      datasets: [{
+        data: history.map(p => p.close),
+        borderColor: accent,
+        backgroundColor: accentDim,
+        borderWidth: 1.5,
+        pointRadius: 0,
+        tension: 0.2,
+        fill: true,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { maxTicksLimit: 6 }, grid: { display: false } },
+        y: { ticks: { maxTicksLimit: 5 } },
+      },
+    },
+  });
 }
 
 loadDetail();

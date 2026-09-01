@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Panel — Ekonomik Danışman{% endblock %}
 {% block content %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+
 <section class="hero-notice">
   ⚠️ <strong>Yatırım tavsiyesi değildir.</strong> Aşağıdaki tüm içerikler bilgilendirme
   amaçlıdır.
@@ -53,23 +55,19 @@
 // Panelde öne çıkarılacak enstrümanlar — geri kalanı "Tüm enstrümanları göster" ile açılır.
 const FEATURED_SYMBOLS = ["XU100.IS", "USDTRY=X", "GC=F", "^GSPC", "BTC-USD", "DX-Y.NYB"];
 
-function fmtChange(pct) {
-  if (pct === null || pct === undefined) return '<span class="muted">—</span>';
-  const cls = pct > 0 ? 'pos' : (pct < 0 ? 'neg' : 'flat');
-  const sign = pct > 0 ? '+' : '';
-  return `<span class="change ${cls}">${sign}${pct.toFixed(2)}%</span>`;
-}
-
-function escapeHtml(s) {
-  const div = document.createElement('div');
-  div.textContent = s;
-  return div.innerHTML;
-}
+let sparklineCounter = 0;
+const sparklineCharts = [];
 
 function marketCardHtml(i) {
+  const hasSpark = i.sparkline && i.sparkline.length >= 2;
+  const canvasId = hasSpark ? `spark-${sparklineCounter++}` : null;
+  if (hasSpark) sparklineCharts.push({ id: canvasId, data: i.sparkline, up: i.change_pct >= 0 });
   return `
     <div class="card">
-      <h3>${escapeHtml(i.name)}</h3>
+      <div class="card-title-row">
+        <h3>${escapeHtml(i.name)}</h3>
+        ${hasSpark ? `<div class="sparkline-wrap"><canvas id="${canvasId}"></canvas></div>` : ''}
+      </div>
       <div class="price-row">
         <span class="price">${i.last_close !== null ? i.last_close.toLocaleString('tr-TR', {maximumFractionDigits: 4}) : '—'}</span>
         ${fmtChange(i.change_pct)}
@@ -77,6 +75,30 @@ function marketCardHtml(i) {
       <p class="muted small">${i.symbol} · ${i.currency}${i.as_of ? ' · ' + i.as_of.slice(0,10) : ' · veri yok'}</p>
     </div>
   `;
+}
+
+function renderSparklines() {
+  if (typeof Chart === 'undefined') return;
+  for (const { id, data, up } of sparklineCharts) {
+    const canvas = document.getElementById(id);
+    if (!canvas) continue;
+    const color = up ? getComputedStyle(document.documentElement).getPropertyValue('--pos').trim()
+                      : getComputedStyle(document.documentElement).getPropertyValue('--neg').trim();
+    new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: data.map((_, idx) => idx),
+        datasets: [{ data, borderColor: color, borderWidth: 1.5, pointRadius: 0, tension: 0.3 }],
+      },
+      options: {
+        responsive: false,
+        animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: { x: { display: false }, y: { display: false } },
+      },
+    });
+  }
+  sparklineCharts.length = 0;
 }
 
 let allMarketsExpanded = false;
@@ -110,6 +132,7 @@ async function loadMarketSummary() {
       toggleBtn.classList.remove('hidden');
       toggleBtn.textContent = `Tüm enstrümanları göster (+${remainder.length})`;
     }
+    renderSparklines();
   } catch (e) {
     mainEl.innerHTML = '<p class="muted">Piyasa verisi yüklenemedi.</p>';
   }
@@ -136,17 +159,6 @@ async function loadMacroSummary() {
   } catch (e) {
     el.innerHTML = '<p class="muted">Makro veri yüklenemedi.</p>';
   }
-}
-
-function timeAgo(isoString) {
-  if (!isoString) return '';
-  const diffMs = Date.now() - new Date(isoString + 'Z').getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'az önce';
-  if (mins < 60) return `${mins} dk önce`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours} sa önce`;
-  return `${Math.floor(hours / 24)} gün önce`;
 }
 
 async function loadNews() {
@@ -294,15 +306,19 @@ function runIngest() {
     if (data.stage === 'prices') {
       completed.push(`piyasa ${summarizeIngestResult(data.result)}`);
       await loadMarketSummary();
+      flashUpdate(document.getElementById('market-cards-main'));
     } else if (data.stage === 'macro') {
       completed.push(`makro ${summarizeIngestResult(data.result)}`);
       await loadMacroSummary();
+      flashUpdate(document.getElementById('macro-cards'));
     } else if (data.stage === 'news') {
       completed.push(`haber ${summarizeIngestResult(data.result)}`);
       await loadNews();
+      flashUpdate(document.getElementById('news-list'));
     } else if (data.stage === 'alerts') {
       if (data.created > 0) completed.push(`${data.created} yeni uyarı`);
       await loadAlerts();
+      flashUpdate(document.getElementById('alerts-list'));
     }
 
     status.textContent = `Güncelleniyor… (${INGEST_STAGE_LABELS[data.stage] || data.stage} tamamlandı)`;

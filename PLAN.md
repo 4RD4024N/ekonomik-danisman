@@ -603,6 +603,48 @@ görmüyordu.
       uyarı, done), `Content-Type: text/event-stream` doğrulandı, `/api/ingest/run`
       geriye uyumlu çalışmaya devam ettiği doğrulandı.
 
+### 5.3.3 Kapsamlı Görsel Yenileme (kullanıcı talebi: "arayüzü daha kaliteli ve
+animasyonlu olmalı")
+
+Önceki durum (§5.3.1'de sadeleştirilmişti ama): hâlâ sıfır animasyon
+(`@keyframes` yok), tek grafik (portfolio'daki doughnut), dark-only tema, tek
+media query (640px, sadece news-item), 7 template'te tekrarlanan `escapeHtml`/
+`fmtChange`/`fmtNum`/`timeAgo` tanımları.
+
+- [x] **DRY refactor**: yeni `app/static/js/utils.js` — `escapeHtml`,
+      `fmtChange`, `fmtNum`, `timeAgo`, `animateNumber` (sayı sayacı),
+      `flashUpdate` (canlı güncelleme vurgusu). `base.html` her sayfadan önce
+      yüklüyor (bundler yok, global fonksiyonlar). 7 template'ten tekrarlanan
+      tanımlar silindi, davranış değişmedi.
+- [x] Design token genişletmesi (`:root`): `--shadow-sm/md`, `--panel-2`,
+      `--gradient-accent/pos/neg`, `--dur-fast/base/slow`. `prefers-reduced-motion`
+      desteği (erişilebilirlik — animasyonlar otomatik kapanır).
+- [x] Responsive: 900px ve 640px breakpoint'leri genişletildi (`.cards` grid
+      daralması, `.topbar`/`nav` dikey düzene geçiş, `.stance-header` dikey
+      düzen) — önceki tek media query'nin üstüne.
+- [x] Animasyonlar: `@keyframes fadeInUp` (kart girişleri), `@keyframes
+      flashHighlight` (SSE ile güncellenen bölümlerde `.flash-update` class'ı —
+      dashboard.html'in `runIngest()`'i her aşamada ilgili konteynere bu
+      class'ı ekliyor), buton `:active` scale efekti.
+- [x] **Chart.js sparkline/grafik** (CDN zaten `portfolio.html`'de vardı, aynı
+      pinned versiyon `dashboard.html`/`stock_detail.html`/`fund_detail.html`'e
+      de eklendi):
+      - `routes_dashboard.py::market_summary()` her enstrüman için son 14
+        günlük kapanış serisini (`sparkline`) döner; dashboard'daki her piyasa
+        kartına 84x30px mini line chart gömülü.
+      - `routes_stocks.py`/`routes_funds.py::*_detail()` son ~6 aylık
+        (`price_history`) kapanış serisini döner; hisse/fon detay sayfasında
+        büyük bir fiyat grafiği (`price-chart` canvas) gösteriliyor.
+- [x] AL/TUT/SAT rozetinin (§5.1.4) nihai görsel iyileştirmesi: `.action-badge`
+      giriş animasyonu, `guclu` varyantı için ayrı vurgu.
+- [x] Canlı doğrulama: tüm 7 sayfa (`/`, `/stocks`, `/funds`, `/portfolio`,
+      `/analysis`, `/backtest`, `/settings`) + statik dosyalar (`utils.js`,
+      `style.css`) 200 dönüyor; gerçek veriyle `market-summary`'de 14 elemanlı
+      `sparkline` dizisi ve hisse detayında 180 elemanlı `price_history` dizisi
+      doğrulandı; Chart.js CDN ve grafik render kodunun sayfalarda mevcut
+      olduğu doğrulandı. Tam test paketi: 101/101 geçti (backend davranışı
+      değişmedi, bu tur büyük ölçüde frontend/CSS/JS).
+
 ### 5.4 Fonksiyonel Olmayan Gereksinimler
 - **Gizlilik:** Tüm portföy/veri localde SQLite'ta. Dışarı sadece: veri sağlayıcı API çağrıları
   (portföy içeriği gönderilmez) ve LLM sentez çağrısı (portföy özeti gönderilir — kullanıcı

@@ -19,7 +19,19 @@ from app.analysis.indicators import compute_signals
 from app.analysis.stock_stance import compute_stance
 from app.db import engine
 from app.ingestion import market_tefas
-from app.models import AssetClass, Instrument
+from app.models import AssetClass, Instrument, Price
+
+PRICE_HISTORY_DAYS = 180  # ~6 ay — fund_detail.html'deki fiyat grafiği için
+
+
+def _fetch_price_history(session: Session, instrument: Instrument) -> list[dict]:
+    rows = session.exec(
+        select(Price)
+        .where(Price.instrument_id == instrument.id)
+        .order_by(Price.date.desc())
+        .limit(PRICE_HISTORY_DAYS)
+    ).all()
+    return [{"date": p.date.date().isoformat(), "close": p.close} for p in reversed(rows)]
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/funds")
@@ -117,6 +129,7 @@ def fund_detail(symbol: str):
         instrument = session.exec(select(Instrument).where(Instrument.symbol == symbol)).first()
         signals = None
         stance = None
+        price_history: list[dict] = []
         if instrument is not None:
             sig = compute_signals(session, instrument)
             signals = {
@@ -143,6 +156,7 @@ def fund_detail(symbol: str):
                     for n in stance_obj.related_news
                 ],
             }
+            price_history = _fetch_price_history(session, instrument)
 
     return {
         "symbol": symbol,
@@ -151,4 +165,5 @@ def fund_detail(symbol: str):
         "watched": instrument is not None and instrument.active,
         "signals": signals,
         "stance": stance,
+        "price_history": price_history,
     }
