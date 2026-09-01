@@ -21,7 +21,8 @@ from sqlmodel import Session, select
 from ta.momentum import RSIIndicator
 from ta.trend import MACD, SMAIndicator
 
-from app.models import Instrument, Price
+from app.analysis.price_series import load_daily_prices
+from app.models import Instrument
 
 # Backtest için minimum örnek sayısı — daha az örnekle sonuç istatistiksel olarak
 # anlamsız olur, kullanıcıya "yetersiz veri" gösterilir.
@@ -66,12 +67,11 @@ class InstrumentBacktest:
 
 
 def _load_price_series(session: Session, instrument_id: int) -> pd.DataFrame:
-    prices = session.exec(
-        select(Price).where(Price.instrument_id == instrument_id).order_by(Price.date.asc())
-    ).all()
-    if not prices:
+    """Günlük fiyat serisi (bir satır / takvim günü) — bkz. price_series.load_daily_prices."""
+    df = load_daily_prices(session, instrument_id)
+    if df.empty:
         return pd.DataFrame()
-    return pd.DataFrame({"date": [p.date for p in prices], "close": [p.close for p in prices]})
+    return df[["date", "close"]].reset_index(drop=True)
 
 
 def _forward_returns(close: pd.Series, trigger_indices: list[int], horizon: int) -> list[float]:

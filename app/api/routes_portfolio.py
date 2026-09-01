@@ -93,10 +93,11 @@ def recompute_position_from_transactions(session: Session, position_id: int) -> 
 
 
 def _latest_close(session: Session, instrument_id: int) -> float | None:
+    # En büyük id = aynı gün için en son yazılan satır (çift kayıt güvenliği).
     price = session.exec(
         select(Price)
         .where(Price.instrument_id == instrument_id)
-        .order_by(Price.date.desc())
+        .order_by(Price.date.desc(), Price.id.desc())
         .limit(1)
     ).first()
     return price.close if price else None

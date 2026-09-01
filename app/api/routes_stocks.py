@@ -15,10 +15,11 @@ from sqlmodel import Session, select
 
 from app.analysis.indicators import compute_signals
 from app.analysis.llm_stock_synthesis import run_stock_synthesis
+from app.analysis.price_series import load_daily_prices
 from app.analysis.stock_stance import compute_stance
 from app.db import engine
 from app.ingestion import market_borsapy
-from app.models import AssetClass, Instrument, Price
+from app.models import AssetClass, Instrument
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/stocks")
@@ -111,13 +112,11 @@ PRICE_HISTORY_DAYS = 180  # ~6 ay — stock_detail.html'deki fiyat grafiği içi
 
 
 def _fetch_price_history(session: Session, instrument: Instrument) -> list[dict]:
-    rows = session.exec(
-        select(Price)
-        .where(Price.instrument_id == instrument.id)
-        .order_by(Price.date.desc())
-        .limit(PRICE_HISTORY_DAYS)
-    ).all()
-    return [{"date": p.date.date().isoformat(), "close": p.close} for p in reversed(rows)]
+    df = load_daily_prices(session, instrument.id, limit_days=PRICE_HISTORY_DAYS)
+    return [
+        {"date": d.date().isoformat(), "close": float(c)}
+        for d, c in zip(df["date"], df["close"], strict=False)
+    ]
 
 
 def _compute_signals_and_stance(session: Session, instrument: Instrument):

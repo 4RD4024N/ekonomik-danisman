@@ -6,7 +6,7 @@ açmak = ilk BUY işlemi eklemek, sonraki miktar değişiklikleri /transaction i
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -246,17 +246,18 @@ def test_fractional_shares_supported():
 def test_portfolio_advice_endpoint():
     """Aksiyon planı: portföydeki her pozisyon için rozet + headline, ve alım adayları."""
     held_id = _seed_priced_instrument("ADVHELD.IS", "Advice Held", 100.0)
+    base = datetime(2026, 1, 1)
     with Session(db.engine) as session:
         # sinyal motorunun bir şey üretebilmesi için birkaç fiyat noktası ekle
-        for d in range(2, 40):
-            session.add(Price(instrument_id=held_id, date=datetime(2026, 1, d if d <= 31 else 31), close=100.0 + d))
+        for d in range(1, 40):
+            session.add(Price(instrument_id=held_id, date=base + timedelta(days=d), close=100.0 + d))
         # izleme listesinde olup portföyde olmayan bir hisse (alım adayı)
         cand = Instrument(symbol="ADVCAND.IS", name="Advice Cand", asset_class=AssetClass.BIST, currency="TRY")
         session.add(cand)
         session.commit()
         session.refresh(cand)
-        for d in range(2, 40):
-            session.add(Price(instrument_id=cand.id, date=datetime(2026, 1, d if d <= 31 else 31), close=50.0 + d))
+        for d in range(1, 40):
+            session.add(Price(instrument_id=cand.id, date=base + timedelta(days=d), close=50.0 + d))
         session.commit()
 
     with TestClient(app) as client:

@@ -10,6 +10,7 @@ import { FundDetailPage } from "@/pages/FundDetailPage";
 import { PortfolioPage } from "@/pages/PortfolioPage";
 import { AnalysisPage } from "@/pages/AnalysisPage";
 import { BacktestPage } from "@/pages/BacktestPage";
+import { LabPage } from "@/pages/LabPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { DisclaimerPage } from "@/pages/DisclaimerPage";
 
@@ -53,6 +54,7 @@ export default function App() {
         <Route path="/portfolio" element={<PortfolioPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/backtest" element={<BacktestPage />} />
+        <Route path="/lab" element={<LabPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

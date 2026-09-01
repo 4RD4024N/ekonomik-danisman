@@ -125,7 +125,8 @@ def test_tcmb_rate_hike_adds_counter_point_for_bist():
         _seed_macro_series(session, "TCMB_POLICY_RATE", "TCMB Politika Faizi", [40.0, 41.0, 42.0, 43.0, 44.0, 45.0])
 
         sig = compute_signals(session, inst)
-        stance = compute_stance(session, sig, inst.symbol, inst.name, AssetClass.BIST)
+        # Makro rejim bağlamı yalnızca regime_aware motorunda devrededir
+        stance = compute_stance(session, sig, inst.symbol, inst.name, AssetClass.BIST, scorer_name="regime_aware")
 
     assert any("TCMB" in cp for cp in stance.counter_points)
 
@@ -137,7 +138,7 @@ def test_tcmb_rate_cut_adds_reason_for_bist():
         _seed_macro_series(session, "TCMB_POLICY_RATE", "TCMB Politika Faizi", [45.0, 44.0, 43.0, 42.0, 41.0, 40.0])
 
         sig = compute_signals(session, inst)
-        stance = compute_stance(session, sig, inst.symbol, inst.name, AssetClass.BIST)
+        stance = compute_stance(session, sig, inst.symbol, inst.name, AssetClass.BIST, scorer_name="regime_aware")
 
     assert any("TCMB" in r for r in stance.reasons)
 
@@ -149,7 +150,7 @@ def test_fed_rate_only_affects_global_equity_not_bist():
         _seed_macro_series(session, "FED_FUNDS_RATE", "Fed Funds Rate", [5.5, 5.4, 5.3, 5.2, 5.1, 5.0])
 
         sig = compute_signals(session, inst_bist)
-        stance = compute_stance(session, sig, inst_bist.symbol, inst_bist.name, AssetClass.BIST)
+        stance = compute_stance(session, sig, inst_bist.symbol, inst_bist.name, AssetClass.BIST, scorer_name="regime_aware")
 
     # Fed faizi yalnızca global_equity için skora katılır, BIST için değil
     assert not any("Fed" in r for r in stance.reasons + stance.counter_points)
@@ -162,7 +163,7 @@ def test_high_vix_adds_counter_point_for_equities():
         _seed_macro_series(session, "VIX", "VIX", [30.0] * 6)  # yüksek volatilite -> risk_kacisi
 
         sig = compute_signals(session, inst)
-        stance = compute_stance(session, sig, inst.symbol, inst.name, AssetClass.GLOBAL_EQUITY)
+        stance = compute_stance(session, sig, inst.symbol, inst.name, AssetClass.GLOBAL_EQUITY, scorer_name="regime_aware")
 
     assert any("risk iştahı" in cp for cp in stance.counter_points)
 

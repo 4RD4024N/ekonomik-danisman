@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select
 
 from app.analysis.alert_rules import run_alert_checks
+from app.analysis.price_series import load_daily_prices
 from app.db import engine
 from app.ingestion.news_registry import ingest_all_news
 from app.ingestion.registry import ingest_all_macro, ingest_all_prices
@@ -97,18 +98,7 @@ def market_summary():
         instruments = session.exec(select(Instrument).where(Instrument.active == True)).all()  # noqa: E712
         summary = []
         for inst in instruments:
-            last_two = session.exec(
-                select(Price)
-                .where(Price.instrument_id == inst.id)
-                .order_by(Price.date.desc())
-                .limit(2)
-            ).all()
-            sparkline_rows = session.exec(
-                select(Price)
-                .where(Price.instrument_id == inst.id)
-                .order_by(Price.date.desc())
-                .limit(SPARKLINE_DAYS)
-            ).all()
+            df = load_daily_prices(session, inst.id, limit_days=SPARKLINE_DAYS)
             entry = {
                 "symbol": inst.symbol,
                 "name": inst.name,
@@ -118,15 +108,15 @@ def market_summary():
                 "prev_close": None,
                 "change_pct": None,
                 "as_of": None,
-                "sparkline": [p.close for p in reversed(sparkline_rows)],
+                "sparkline": [float(c) for c in df["close"]],
             }
-            if last_two:
-                entry["last_close"] = last_two[0].close
-                entry["as_of"] = last_two[0].date.isoformat()
-                if len(last_two) == 2 and last_two[1].close:
-                    entry["prev_close"] = last_two[1].close
+            if len(df) >= 1:
+                entry["last_close"] = float(df["close"].iloc[-1])
+                entry["as_of"] = df["date"].iloc[-1].isoformat()
+                if len(df) >= 2 and df["close"].iloc[-2]:
+                    entry["prev_close"] = float(df["close"].iloc[-2])
                     entry["change_pct"] = round(
-                        (last_two[0].close - last_two[1].close) / last_two[1].close * 100, 2
+                        (df["close"].iloc[-1] - df["close"].iloc[-2]) / df["close"].iloc[-2] * 100, 2
                     )
             summary.append(entry)
         return {"instruments": summary}

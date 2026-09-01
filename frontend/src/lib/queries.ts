@@ -5,12 +5,14 @@ import type {
   AnalysisLatest,
   AnalysisRunResult,
   BacktestResponse,
+  EvaluationResponse,
   MacroSeriesSummary,
   MarketInstrument,
   NewsItem,
   PortfolioAdvice,
   PortfolioResponse,
   ScheduleSettings,
+  ScorerChoice,
   TransactionItem,
   UsageSummary,
   InstrumentPick,
@@ -157,6 +159,37 @@ export const useBacktest = (enabled: boolean) =>
     queryFn: () => api.get<BacktestResponse>("/api/backtest/run"),
     enabled,
   });
+
+// --- Lab: skorlama motoru değerlendirmesi ---
+export const useEvaluation = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["evaluation"],
+    queryFn: () => api.get<EvaluationResponse>("/api/backtest/evaluate"),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+
+export const useScorerChoice = () =>
+  useQuery({
+    queryKey: ["scorer-choice"],
+    queryFn: () => api.get<ScorerChoice>("/api/backtest/scorer"),
+  });
+
+export const useSetScorer = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (scorer: string) => api.post("/api/backtest/scorer", { scorer }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["scorer-choice"] });
+      qc.invalidateQueries({ queryKey: ["evaluation"] });
+      // Rozet gösteren her yer yeniden çekilsin
+      qc.invalidateQueries({ queryKey: ["portfolio"] });
+      qc.invalidateQueries({ queryKey: ["portfolio-advice"] });
+      qc.invalidateQueries({ queryKey: ["stocks-detail"] });
+      qc.invalidateQueries({ queryKey: ["funds-detail"] });
+    },
+  });
+};
 
 // --- Settings ---
 export const useSchedule = () =>

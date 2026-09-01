@@ -19,7 +19,8 @@ from ta.momentum import RSIIndicator
 from ta.trend import MACD, SMAIndicator
 from ta.volatility import AverageTrueRange
 
-from app.models import Instrument, Price
+from app.analysis.price_series import load_daily_prices
+from app.models import Instrument
 
 MIN_POINTS_RSI = 15       # RSI(14) için en az 15 kapanış gerekir
 MIN_POINTS_MACD = 35      # MACD(12,26,9) için pratik minimum
@@ -52,22 +53,15 @@ class TechnicalSignals:
 
 
 def _load_price_series(session: Session, instrument_id: int, limit: int = 300) -> pd.DataFrame:
-    prices = session.exec(
-        select(Price)
-        .where(Price.instrument_id == instrument_id)
-        .order_by(Price.date.asc())
-        .limit(limit)
-    ).all()
-    if not prices:
+    """Günlük fiyat serisi (bir satır / takvim günü) — bkz. price_series.load_daily_prices.
+    Son `limit` günü döner; high/low eksikse close ile doldurulur (ATR için)."""
+    df = load_daily_prices(session, instrument_id, limit_days=limit)
+    if df.empty:
         return pd.DataFrame()
-    return pd.DataFrame(
-        {
-            "date": [p.date for p in prices],
-            "close": [p.close for p in prices],
-            "high": [p.high if p.high is not None else p.close for p in prices],
-            "low": [p.low if p.low is not None else p.close for p in prices],
-        }
-    )
+    out = df[["date", "close"]].copy()
+    out["high"] = df["high"].fillna(df["close"])
+    out["low"] = df["low"].fillna(df["close"])
+    return out.reset_index(drop=True)
 
 
 def compute_signals(session: Session, instrument: Instrument) -> TechnicalSignals:

@@ -16,22 +16,21 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.analysis.indicators import compute_signals
+from app.analysis.price_series import load_daily_prices
 from app.analysis.stock_stance import compute_stance
 from app.db import engine
 from app.ingestion import market_tefas
-from app.models import AssetClass, Instrument, Price
+from app.models import AssetClass, Instrument
 
-PRICE_HISTORY_DAYS = 180  # ~6 ay — fund_detail.html'deki fiyat grafiği için
+PRICE_HISTORY_DAYS = 180  # ~6 ay — fon detay fiyat grafiği için
 
 
 def _fetch_price_history(session: Session, instrument: Instrument) -> list[dict]:
-    rows = session.exec(
-        select(Price)
-        .where(Price.instrument_id == instrument.id)
-        .order_by(Price.date.desc())
-        .limit(PRICE_HISTORY_DAYS)
-    ).all()
-    return [{"date": p.date.date().isoformat(), "close": p.close} for p in reversed(rows)]
+    df = load_daily_prices(session, instrument.id, limit_days=PRICE_HISTORY_DAYS)
+    return [
+        {"date": d.date().isoformat(), "close": float(c)}
+        for d, c in zip(df["date"], df["close"], strict=False)
+    ]
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/funds")

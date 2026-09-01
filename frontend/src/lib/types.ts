@@ -294,3 +294,60 @@ export interface BacktestResponse {
   instruments: BacktestInstrument[];
   aggregate: BacktestAggregate[];
 }
+
+// --- Lab: skorlama motoru değerlendirmesi ---
+export interface EvalMetrics {
+  n_signals: number;
+  n_al: number;
+  n_sat: number;
+  n_tut: number;
+  directional_accuracy: number | null;
+  strong_accuracy: number | null;
+  avg_signal_return: number | null;
+  return_per_signal_vol: number | null;
+  coverage: number | null;
+  vs_buy_hold: number | null;
+}
+
+export interface ScorerHorizonReport {
+  scorer: string;
+  horizon: number;
+  overall: EvalMetrics;
+  in_sample: EvalMetrics;
+  out_of_sample: EvalMetrics;
+  cv_accuracy_mean: number | null;
+  cv_accuracy_std: number | null;
+}
+
+export interface EvalRankingRow {
+  scorer: string;
+  horizon: number;
+  oos_accuracy: number | null;
+  cv_accuracy_mean: number | null;
+  cv_accuracy_std: number | null;
+  oos_avg_return: number | null;
+  oos_return_per_vol: number | null;
+  oos_vs_buy_hold: number | null;
+  oos_coverage: number | null;
+  oos_n_signals: number;
+  oos_strong_accuracy: number | null;
+  rank_score: number;
+}
+
+export interface EvaluationResponse {
+  horizons: number[];
+  instruments_evaluated: string[];
+  total_days_scored: number;
+  active_scorer: string;
+  notes: string[];
+  scorer_descriptions: Record<string, string>;
+  ranking: EvalRankingRow[];
+  by_scorer: ScorerHorizonReport[];
+}
+
+export interface ScorerChoice {
+  active: string;
+  default: string;
+  available: string[];
+  descriptions: Record<string, string>;
+}

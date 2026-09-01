@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.analysis.macro_regime import VIX_HIGH, VIX_LOW, compute_macro_regime
+from app.analysis.price_series import load_daily_prices
 from app.models import (
     Alert,
     AlertType,
@@ -33,7 +34,6 @@ from app.models import (
     MacroSeries,
     NewsItem,
     PortfolioPosition,
-    Price,
 )
 
 log = structlog.get_logger()
@@ -68,18 +68,19 @@ def _check_price_moves(session: Session) -> int:
     instruments = session.exec(select(Instrument).where(Instrument.active == True)).all()  # noqa: E712
 
     for inst in instruments:
-        last_two = session.exec(
-            select(Price).where(Price.instrument_id == inst.id).order_by(Price.date.desc()).limit(2)
-        ).all()
-        if len(last_two) < 2 or not last_two[1].close:
+        df = load_daily_prices(session, inst.id, limit_days=2)
+        if len(df) < 2 or not df["close"].iloc[-2]:
             continue
 
-        change_pct = (last_two[0].close - last_two[1].close) / last_two[1].close * 100
+        latest_close = float(df["close"].iloc[-1])
+        prev_close = float(df["close"].iloc[-2])
+        latest_date = df["date"].iloc[-1]
+        change_pct = (latest_close - prev_close) / prev_close * 100
         threshold = CRYPTO_MOVE_THRESHOLD_PCT if inst.asset_class == AssetClass.CRYPTO else PRICE_MOVE_THRESHOLD_PCT
         if abs(change_pct) < threshold:
             continue
 
-        day_key = last_two[0].date.strftime("%Y-%m-%d")
+        day_key = latest_date.strftime("%Y-%m-%d")
         direction = "yükseldi" if change_pct > 0 else "geriledi"
         alert = Alert(
             type=AlertType.PRICE_MOVE,

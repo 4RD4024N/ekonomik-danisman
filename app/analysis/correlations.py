@@ -12,7 +12,8 @@ from dataclasses import dataclass
 
 from sqlmodel import Session, select
 
-from app.models import Instrument, Price
+from app.analysis.price_series import load_daily_prices
+from app.models import Instrument
 
 # "Belirgin hareket" eşiği: son N günde bu yüzdenin üzerinde değişim, uyarı tetikler.
 MOVE_THRESHOLD_PCT = 3.0
@@ -32,16 +33,11 @@ def _recent_move_pct(session: Session, symbol: str, lookback: int = LOOKBACK_DAY
     instrument = session.exec(select(Instrument).where(Instrument.symbol == symbol)).first()
     if instrument is None:
         return None, None
-    prices = session.exec(
-        select(Price)
-        .where(Price.instrument_id == instrument.id)
-        .order_by(Price.date.desc())
-        .limit(lookback + 1)
-    ).all()
-    if len(prices) < 2:
+    df = load_daily_prices(session, instrument.id, limit_days=lookback + 1)
+    if len(df) < 2:
         return None, instrument
-    latest = prices[0].close
-    oldest = prices[-1].close
+    latest = float(df["close"].iloc[-1])
+    oldest = float(df["close"].iloc[0])
     if not oldest:
         return None, instrument
     return round((latest - oldest) / oldest * 100, 2), instrument

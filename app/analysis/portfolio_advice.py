@@ -123,7 +123,10 @@ def _latest_close(session: Session, instrument_id: int) -> float | None:
     from app.models import Price
 
     row = session.exec(
-        select(Price).where(Price.instrument_id == instrument_id).order_by(Price.date.desc()).limit(1)
+        select(Price)
+        .where(Price.instrument_id == instrument_id)
+        .order_by(Price.date.desc(), Price.id.desc())
+        .limit(1)
     ).first()
     return row.close if row else None
 

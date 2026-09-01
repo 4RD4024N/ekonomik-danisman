@@ -12,6 +12,7 @@ const NAV = [
   { to: "/portfolio", label: "Portföy" },
   { to: "/analysis", label: "Analiz" },
   { to: "/backtest", label: "Backtest" },
+  { to: "/lab", label: "Lab" },
   { to: "/settings", label: "Ayarlar" },
 ];
 

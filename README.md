@@ -69,6 +69,28 @@ tek başına eski (veya hiç) derlemeyi gösterir — bu durumda açıklayıcı 
 pytest
 ```
 
+## Bakım betikleri
+
+```bash
+# Price tablosundaki çift günleri temizle + UNIQUE(instrument_id, date) uygula
+# (dedup mantığı eklenmeden önceki çekimler aynı günü birden çok kez yazmış olabilir;
+#  bu tüm göstergeleri ve backtest'i bozar). İdempotent, --dry-run destekler.
+python -m scripts.dedupe_prices --dry-run
+python -m scripts.dedupe_prices
+```
+
+## Lab — görünüm motoru karşılaştırma
+
+`/lab` sayfası, farklı AL/TUT/SAT skorlama yöntemlerini geçmiş fiyat verisi üzerinde
+**walk-forward + zaman-serisi k-fold** ile karşılaştırır (look-ahead yok): her motor,
+geçmişteki her gün o güne kadarki veriyle bir görünüm üretir; sonra N gün sonraki
+gerçek getiriye bakılır. Kazanan motor aktif yapılabilir ve tüm rozetleri besler.
+Motorlar: `baseline`, `weighted`, `expanded`, `regime_aware`, `mean_reversion`,
+`trend_gated`, `adaptive`, `news_aware`, `ensemble` (bkz. `app/analysis/scoring/`).
+
+⚠️ Geçmiş isabet gelecek performansı garanti etmez; sonuçlar mevcut (sınırlı) fiyat
+geçmişine ve dönemin piyasa rejimine bağlıdır.
+
 ## Gizlilik
 
 Tüm veriler (portföy, geçmiş raporlar) yalnızca `data/app.db` içinde, localde tutulur.

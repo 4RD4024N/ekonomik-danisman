@@ -28,8 +28,23 @@ from dataclasses import dataclass, field
 from sqlmodel import Session, select
 
 from app.analysis.indicators import TechnicalSignals
-from app.analysis.macro_regime import MacroRegime, compute_macro_regime
-from app.models import AssetClass, NewsItem
+from app.analysis.macro_regime import compute_macro_regime
+from app.analysis.price_series import load_daily_prices
+from app.analysis.scoring.features import compute_features
+from app.analysis.scoring.scorers import ALL_SCORERS, get_scorer
+from app.models import AssetClass, Instrument, NewsItem, Setting
+
+# Görünüm motorunun hangi skorlama yöntemini kullanacağı — Ayarlar'dan seçilir
+# (app/analysis/evaluation.py karşılaştırmasının kazananı). Kayıt yoksa varsayılan.
+SETTING_STANCE_SCORER = "stance_scorer"
+DEFAULT_STANCE_SCORER = "mean_reversion"
+
+
+def get_active_scorer_name(session: Session) -> str:
+    row = session.exec(select(Setting).where(Setting.key == SETTING_STANCE_SCORER)).first()
+    if row and row.value in ALL_SCORERS:
+        return row.value
+    return DEFAULT_STANCE_SCORER
 
 # Bir hisseyle ilgili haber taraması için: şirket isminin/sembolün ilk kelimesi
 # başlık ya da özette geçiyorsa eşleşme sayılır (basit ama düşük yanlış-pozitifli
@@ -113,57 +128,35 @@ def _find_related_news(session: Session, symbol: str, company_name: str, limit: 
     return matched
 
 
-def _apply_macro_context(regime: MacroRegime, asset_class: str, reasons: list[str], counter_points: list[str]) -> int:
-    """Makro rejimden, varlık sınıfına göre skor katkısı + gerekçe/karşı senaryo üretir.
-    Yalnızca BIST/global_equity için anlamlı sinyaller ekler; skor -1..+1 aralığında
-    küçük bir düzeltme olarak eklenir (teknik sinyaller ana belirleyici kalır)."""
-    delta = 0
+def compute_stance(
+    session: Session,
+    sig: TechnicalSignals,
+    symbol: str,
+    company_name: str,
+    asset_class: str = AssetClass.BIST,
+    scorer_name: str | None = None,
+) -> StockStance:
+    """Bir enstrüman için deterministik görünüm + AL/TUT/SAT rozeti.
 
-    if asset_class == AssetClass.BIST:
-        if regime.tcmb_policy and regime.tcmb_policy.direction == "yukselis":
-            delta -= 1
-            counter_points.append(
-                f"TCMB politika faizi yükseliş eğiliminde ({regime.tcmb_policy.last_value:.1f}%) — "
-                "TL varlıklar üzerinde değerleme baskısı oluşturabilir."
-            )
-        elif regime.tcmb_policy and regime.tcmb_policy.direction == "dusus":
-            delta += 1
-            reasons.append(
-                f"TCMB politika faizi indirim eğiliminde ({regime.tcmb_policy.last_value:.1f}%) — "
-                "risk varlıkları (BIST dahil) için genelde destekleyici bir ortam."
-            )
-
-    if asset_class in (AssetClass.BIST, AssetClass.GLOBAL_EQUITY):
-        if regime.risk_sentiment == "risk_kacisi":
-            delta -= 1
-            counter_points.append(
-                f"Genel piyasa risk iştahı zayıf (VIX {regime.vix.last_value:.1f} ile yüksek seviyede) — "
-                "hisse senedi varlıkları genelde bu ortamda baskı altında kalır."
-            )
-        elif regime.risk_sentiment == "risk_istahi":
-            reasons.append("Genel piyasa risk iştahı güçlü (VIX düşük seviyede) — hisse senedi varlıkları için destekleyici arka plan.")
-
-        if asset_class == AssetClass.GLOBAL_EQUITY and regime.fed_funds:
-            if regime.fed_funds.direction == "yukselis":
-                delta -= 1
-                counter_points.append(f"Fed faiz artırım eğiliminde ({regime.fed_funds.last_value:.2f}%) — global hisse değerlemeleri üzerinde baskı unsuru olabilir.")
-            elif regime.fed_funds.direction == "dusus":
-                delta += 1
-                reasons.append(f"Fed faiz indirim eğiliminde ({regime.fed_funds.last_value:.2f}%) — global risk varlıkları için genelde destekleyici.")
-
-    return delta
-
-
-def compute_stance(session: Session, sig: TechnicalSignals, symbol: str, company_name: str, asset_class: str = AssetClass.BIST) -> StockStance:
-    """RSI + trend + MACD + makro rejim kombinasyonundan kural tabanlı bir görünüm
-    skoru üretir; ilgili haberleri de ekler. `reasons`/`counter_points` serbest
-    metninde emir kipi ("al", "sat") hiçbir zaman kullanılmaz, yalnızca "eğilim/
-    risk/gözlem" dili — ayrı ve yapılandırılmış `action_label` alanı ise (PLAN.md
-    § 5.1.4) kullanıcının kendi tek-kullanıcı/local kararıyla üretilen AL/TUT/SAT
-    özet rozetidir, bu metinlerden bağımsızdır."""
+    Skorlama, seçilebilir bir "scorer" motoruna devredilir (app/analysis/scoring).
+    Varsayılan motor, walk-forward + k-fold değerlendirmesinin (evaluation.py)
+    kazananıdır; Ayarlar'dan değiştirilebilir. `reasons`/`counter_points` serbest
+    metninde emir kipi kullanılmaz; ayrı `action_label` alanı ise DISCLAIMER.md
+    § 1.1 kapsamındaki tek-kullanıcı/local AL/TUT/SAT rozetidir.
+    """
     related_news = _find_related_news(session, symbol, company_name)
+    active_name = scorer_name or get_active_scorer_name(session)
+    scorer = get_scorer(active_name) or get_scorer(DEFAULT_STANCE_SCORER)
 
-    if sig.trend == "yetersiz_veri" or sig.last_close is None:
+    # Zengin özellik vektörü — günlük (daraltılmış) seriden. Enstrümanı bul:
+    instrument = session.exec(select(Instrument).where(Instrument.symbol == symbol)).first()
+    features = None
+    if instrument is not None:
+        df = load_daily_prices(session, instrument.id)
+        if not df.empty:
+            features = compute_features(df)
+
+    if features is None or features.as_of_close is None or sig.last_close is None:
         return StockStance(
             symbol=sig.symbol,
             outlook="yetersiz_veri",
@@ -174,72 +167,36 @@ def compute_stance(session: Session, sig: TechnicalSignals, symbol: str, company
             related_news=related_news,
         )
 
-    score = 0
-    reasons: list[str] = []
-    counter_points: list[str] = []
+    # Haber yönü (kural tabanlı) — yalnızca news_aware motoru kullanır; diğerlerinde
+    # bu alanların dolu olması sonucu değiştirmez.
+    if active_name == "news_aware":
+        from app.analysis.news_sentiment import aggregate_sentiment
 
-    # Trend bileşeni
-    if sig.trend == "yukari":
-        score += 1
-        reasons.append("Fiyat, orta vadeli hareketli ortalamanın üzerinde (yukarı trend).")
-    elif sig.trend == "asagi":
-        score -= 1
-        reasons.append("Fiyat, orta vadeli hareketli ortalamanın altında (aşağı trend).")
+        news_texts = [f"{n.title} {n.url}" for n in related_news]
+        sent = aggregate_sentiment(news_texts)
+        features.news_sentiment = sent.score
+        features.news_label = sent.label
 
-    if sig.golden_cross:
-        score += 1
-        reasons.append("Son günlerde MA50, MA200'ü yukarı kesti (golden cross) — momentum artışı sinyali.")
-
-    # RSI bileşeni
-    if sig.rsi_signal == "asiri_alim":
-        score -= 1
-        counter_points.append(f"RSI {sig.rsi14:.0f} ile aşırı alım bölgesinde — kısa vadeli geri çekilme/konsolidasyon riski artmış olabilir.")
-    elif sig.rsi_signal == "asiri_satim":
-        score += 1
-        reasons.append(f"RSI {sig.rsi14:.0f} ile aşırı satım bölgesinde — teknik olarak tepki alımı ihtimali artmış olabilir.")
-    elif sig.rsi14 is not None:
-        reasons.append(f"RSI {sig.rsi14:.0f} ile nötr bölgede, belirgin bir aşırılık sinyali yok.")
-
-    # MACD bileşeni
-    if sig.macd_cross == "yukari_kesim":
-        score += 1
-        reasons.append("MACD çizgisi sinyal çizgisini yukarı kesti — kısa vadeli momentum pozitife dönmüş olabilir.")
-    elif sig.macd_cross == "asagi_kesim":
-        score -= 1
-        counter_points.append("MACD çizgisi sinyal çizgisini aşağı kesti — kısa vadeli momentum negatife dönmüş olabilir.")
-
-    # Volatilite notu (skor etkilemez, sadece risk bağlamı)
-    if sig.atr_pct is not None and sig.atr_pct > 4:
-        counter_points.append(f"Günlük volatilite (ATR) %{sig.atr_pct:.1f} ile yüksek — fiyat hareketleri sert olabilir.")
-
-    # Makro rejim bileşeni
     regime = compute_macro_regime(session)
-    score += _apply_macro_context(regime, asset_class, reasons, counter_points)
+    res = scorer.score(features, regime, asset_class)
 
-    # Not: ilgili haberlerin varlığı skora katılmıyor — bir haberin yönü (olumlu/olumsuz)
-    # LLM olmadan güvenilir çıkarılamaz. Haberler yalnızca related_news alanında,
-    # "izlenmesi gereken güncel gelişme" olarak ayrıca sunulur (bkz. dönüş değeri).
+    reasons = list(res.reasons)
+    counter_points = list(res.counter_points)
 
-    if score >= 2:
-        outlook = "guclu_yukari"
-    elif score == 1:
-        outlook = "yukari"
-    elif score == 0:
-        outlook = "notr"
-    elif score == -1:
-        outlook = "asagi"
-    else:
-        outlook = "guclu_asagi"
-
+    # Volatilite/haber bağlamı — skoru değiştirmez, yalnızca gözlem
+    if sig.atr_pct is not None and sig.atr_pct > 4 and not any("ATR" in c for c in counter_points):
+        counter_points.append(
+            f"Günlük volatilite (ATR) %{sig.atr_pct:.1f} ile yüksek — fiyat hareketleri sert olabilir."
+        )
     if not reasons:
         reasons.append("Belirgin bir yönlü sinyal tespit edilmedi.")
 
     return StockStance(
         symbol=sig.symbol,
-        outlook=outlook,
-        outlook_label=_OUTLOOK_LABELS[outlook],
-        action_label=_ACTION_LABELS[outlook],
-        action_strength=_ACTION_STRENGTH.get(outlook, "normal"),
+        outlook=res.outlook,
+        outlook_label=_OUTLOOK_LABELS.get(res.outlook, res.outlook),
+        action_label=res.action_label,
+        action_strength=res.action_strength,
         reasons=reasons,
         counter_points=counter_points,
         related_news=related_news,

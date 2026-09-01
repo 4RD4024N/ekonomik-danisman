@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 
+from sqlalchemy import Index
 from sqlmodel import Field, SQLModel
 
 
@@ -34,7 +35,16 @@ class Instrument(SQLModel, table=True):
 
 
 class Price(SQLModel, table=True):
-    """Günlük (veya intraday) OHLCV kaydı."""
+    """Günlük OHLCV kaydı — enstrüman + gün başına EN FAZLA bir satır.
+
+    `UNIQUE(instrument_id, date)`: geçmişte dedup mantığı olmadan yapılan çekimler
+    aynı gün için birden çok satır biriktirip tüm göstergeleri bozmuştu (bkz.
+    app/analysis/price_series.py). Bu kısıt tekrarı DB seviyesinde engeller;
+    ingestion tarafı da `date`'i güne normalize edip mevcut günü atlar."""
+
+    __table_args__ = (
+        Index("uq_price_instrument_day", "instrument_id", "date", unique=True),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     instrument_id: int = Field(foreign_key="instrument.id", index=True)

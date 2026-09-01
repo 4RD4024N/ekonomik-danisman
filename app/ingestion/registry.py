@@ -11,6 +11,7 @@ her enstrüman kendi try/except kapsamında işlenir (PLAN.md § 5.4 Dayanıklı
 from __future__ import annotations
 
 import structlog
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.ingestion import (
@@ -109,11 +110,17 @@ def ingest_all_prices(session: Session) -> dict[str, FetchResult]:
                 select(Price.date).where(Price.instrument_id == instrument.id)
             ).all()
         )
-        new_count = 0
+        # Aynı çekimde bir gün birden çok noktayla dönebilir (ör. intraday) —
+        # gün başına yalnızca sonuncusunu al ki UNIQUE(instrument_id, date) ihlal olmasın.
+        by_day: dict = {}
         for p in points:
             if p.close is None or p.close != p.close:  # NaN/None güvenlik ağı — close NOT NULL
                 continue
             day = p.date.replace(hour=0, minute=0, second=0, microsecond=0)
+            by_day[day] = p
+
+        new_count = 0
+        for day, p in sorted(by_day.items()):
             if day in existing_dates:
                 continue
             session.add(
@@ -131,7 +138,13 @@ def ingest_all_prices(session: Session) -> dict[str, FetchResult]:
             existing_dates.add(day)
             new_count += 1
         if new_count:
-            session.commit()
+            try:
+                session.commit()
+            except IntegrityError:
+                # UNIQUE(instrument_id, date) — başka bir yol aynı günü yazmış; güvenle atla.
+                session.rollback()
+                log.warning("ingest.price_dup_skipped", symbol=instrument.symbol)
+                new_count = 0
         log.info("ingest.price_ok", symbol=instrument.symbol, source=result.source, new=new_count)
 
     return results
