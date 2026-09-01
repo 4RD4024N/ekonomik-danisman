@@ -153,6 +153,18 @@ export interface MarketInstrument {
   sparkline: number[];
 }
 
+export interface IngestMeta {
+  ran_at: string;
+  rows_written: number;
+  sources_ok: number;
+  sources_total: number;
+  detail: string;
+}
+
+export interface DataStatus {
+  categories: Record<string, IngestMeta | null>;
+}
+
 export interface MacroSeriesSummary {
   code: string;
   name: string;
@@ -251,7 +263,9 @@ export interface AnalysisRunResult {
   ingest_meta: {
     prices_ok: number;
     prices_total: number;
+    price_rows_written: number;
     macro_ok: number;
+    macro_rows_written: number;
     news_ok: number;
   } | null;
 }

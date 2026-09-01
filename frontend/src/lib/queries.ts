@@ -7,7 +7,9 @@ import type {
   AnalysisHistoryItem,
   AnalysisRunResult,
   BacktestResponse,
+  DataStatus,
   EvaluationResponse,
+  IngestMeta,
   MacroSeriesSummary,
   MarketInstrument,
   NewsItem,
@@ -24,28 +26,42 @@ import type {
 export const useMarketSummary = () =>
   useQuery({
     queryKey: ["market-summary"],
-    queryFn: () => api.get<{ instruments: MarketInstrument[] }>("/api/dashboard/market-summary"),
+    queryFn: () =>
+      api.get<{ instruments: MarketInstrument[]; meta: IngestMeta | null }>(
+        "/api/dashboard/market-summary",
+      ),
   });
 
 export const useMacroSummary = () =>
   useQuery({
     queryKey: ["macro-summary"],
-    queryFn: () => api.get<{ series: MacroSeriesSummary[] }>("/api/dashboard/macro-summary"),
+    queryFn: () =>
+      api.get<{ series: MacroSeriesSummary[]; meta: IngestMeta | null }>(
+        "/api/dashboard/macro-summary",
+      ),
   });
 
 export const useNews = (limit = 30) =>
   useQuery({
     queryKey: ["news", limit],
-    queryFn: () => api.get<{ items: NewsItem[] }>(`/api/news?limit=${limit}`),
+    queryFn: () =>
+      api.get<{ items: NewsItem[]; meta: IngestMeta | null }>(`/api/news?limit=${limit}`),
   });
 
 export const useAlerts = (unreadOnly = false) =>
   useQuery({
     queryKey: ["alerts", { unreadOnly }],
     queryFn: () =>
-      api.get<{ items: Alert[]; unread_count: number }>(
+      api.get<{ items: Alert[]; unread_count: number; meta: IngestMeta | null }>(
         `/api/alerts?limit=50${unreadOnly ? "&unread_only=true" : ""}`,
       ),
+  });
+
+export const useDataStatus = () =>
+  useQuery({
+    queryKey: ["data-status"],
+    queryFn: () => api.get<DataStatus>("/api/data-status"),
+    refetchInterval: 60_000,
   });
 
 export const useMarkAllAlertsRead = () => {
@@ -172,6 +188,7 @@ export const useRunAnalysis = () => {
       qc.invalidateQueries({ queryKey: ["news"] });
       qc.invalidateQueries({ queryKey: ["alerts"] });
       qc.invalidateQueries({ queryKey: ["portfolio"] });
+      qc.invalidateQueries({ queryKey: ["data-status"] });
     },
   });
 };
@@ -287,6 +304,7 @@ export const useIngest = () => {
               sum.alerts_created = data.created ?? 0;
               qc.invalidateQueries({ queryKey: ["alerts"] });
             }
+            if (data.stage) qc.invalidateQueries({ queryKey: ["data-status"] });
             if (data.stage === "done") {
               es.close();
               resolve(sum);

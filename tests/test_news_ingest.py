@@ -35,13 +35,15 @@ def test_ingest_deduplicates_same_item_across_runs():
         with Session(engine) as session:
             result1 = ingest_all_news(session, feeds=fake_feeds)
         assert result1["TestSource"].ok
-        assert result1["TestSource"].points_fetched == 1
+        assert result1["TestSource"].rows_written == 1  # 1 yeni haber yazıldı
+        assert result1["TestSource"].points_fetched == 1  # feed'de 1 haber vardı
 
         # Aynı haber tekrar çekilirse yeni kayıt eklenmemeli.
         with Session(engine) as session:
             result2 = ingest_all_news(session, feeds=fake_feeds)
         assert result2["TestSource"].ok
-        assert result2["TestSource"].points_fetched == 0
+        assert result2["TestSource"].rows_written == 0  # yeni kayıt yok
+        assert result2["TestSource"].points_fetched == 1  # feed hâlâ 1 haber içeriyor
 
         with Session(engine) as session:
             all_items = session.exec(select(NewsItem)).all()

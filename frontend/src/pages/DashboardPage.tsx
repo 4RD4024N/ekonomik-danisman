@@ -10,6 +10,7 @@ import {
   ChangeText,
   StatCard,
   AnimatedNumber,
+  Freshness,
 } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,6 +24,7 @@ import {
   useIngest,
   usePortfolio,
   useLatestAnalysis,
+  useDataStatus,
 } from "@/lib/queries";
 import { ASSET_CLASS_LABELS } from "@/lib/types";
 import { fmtMoney, fmtNum, fmtDateTime, timeAgo, dayLabel, fmtTime, parseUtc, cn } from "@/lib/utils";
@@ -39,6 +41,7 @@ export function DashboardPage() {
   const ingest = useIngest();
   const portfolio = usePortfolio();
   const analysis = useLatestAnalysis();
+  const dataStatus = useDataStatus();
   const [showAll, setShowAll] = useState(false);
 
   const instruments = market.data?.instruments ?? [];
@@ -58,6 +61,11 @@ export function DashboardPage() {
       ? (pnl / portfolio.data.summary.total_cost_basis) * 100
       : null;
 
+  const cats = dataStatus.data?.categories;
+  const oldestRelevant = [cats?.prices, cats?.news, cats?.macro]
+    .filter(Boolean)
+    .sort((a, b) => new Date(a!.ran_at).getTime() - new Date(b!.ran_at).getTime())[0];
+
   return (
     <div>
       <PageHeader title="Panel">
@@ -70,6 +78,51 @@ export function DashboardPage() {
         <strong className="font-semibold">Yatırım tavsiyesi değildir.</strong> Aşağıdaki tüm
         içerikler bilgilendirme amaçlıdır.
       </HeroNotice>
+
+      {/* Genel veri tazeliği çubuğu */}
+      {cats && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-border bg-card/60 px-3.5 py-2 text-2xs">
+          <span className="font-semibold uppercase tracking-wider text-muted-foreground">
+            Veri durumu
+          </span>
+          {(
+            [
+              ["Fiyatlar", cats.prices],
+              ["Haberler", cats.news],
+              ["Makro", cats.macro],
+              ["Uyarılar", cats.alerts],
+              ["Analiz", cats.analysis],
+            ] as const
+          ).map(([label, m]) => (
+            <span key={label} className="inline-flex items-center gap-1.5">
+              <span className="text-muted-foreground">{label}:</span>
+              <Freshness meta={m} label="" />
+            </span>
+          ))}
+        </div>
+      )}
+
+      {ingest.isError && (
+        <p className="mb-3 text-sm text-neg">{(ingest.error as Error).message}</p>
+      )}
+      {ingest.isSuccess && ingest.data && (
+        <p className="mb-3 text-sm text-pos animate-fade-in">
+          ✓ Güncellendi: {ingest.data.price_rows_written} fiyat satırı (
+          {ingest.data.price_sources_ok}/{ingest.data.price_sources_total} kaynak),{" "}
+          {ingest.data.macro_rows_written} makro,{" "}
+          {ingest.data.news_sources_ok} haber kaynağı
+          {ingest.data.alerts_created > 0 ? `, ${ingest.data.alerts_created} yeni uyarı` : ""}.
+          {ingest.data.price_rows_written === 0 &&
+            ingest.data.macro_rows_written === 0 &&
+            " Yeni veri yok — piyasalar kapalı veya veri zaten güncel."}
+        </p>
+      )}
+      {!ingest.isPending && !ingest.isSuccess && oldestRelevant && (
+        <p className="mb-3 text-2xs text-muted-foreground">
+          Görüntülenen veriler {timeAgo(oldestRelevant.ran_at)} çekildi — güncellemek için "Şimdi Veri
+          Çek".
+        </p>
+      )}
       {ingest.isError && (
         <p className="mb-3 text-sm text-neg">{(ingest.error as Error).message}</p>
       )}
@@ -146,6 +199,7 @@ export function DashboardPage() {
       {(alerts.data?.items.length ?? 0) > 0 && (
         <>
           <SectionTitle
+            freshness={alerts.data?.meta}
             action={
               <Button size="sm" variant="ghost" onClick={() => markRead.mutate()}>
                 Tümünü okundu işaretle
@@ -225,6 +279,7 @@ export function DashboardPage() {
 
       {/* Piyasa özeti */}
       <SectionTitle
+        freshness={market.data?.meta}
         action={
           instruments.length > PRIMARY_LIMIT ? (
             <Button variant="ghost" size="sm" onClick={() => setShowAll((v) => !v)}>
@@ -267,7 +322,7 @@ export function DashboardPage() {
       )}
 
       {/* Makro */}
-      <SectionTitle>Makro Göstergeler</SectionTitle>
+      <SectionTitle freshness={macro.data?.meta}>Makro Göstergeler</SectionTitle>
       {macro.isLoading ? (
         <SkeletonCards count={4} />
       ) : (
@@ -288,6 +343,7 @@ export function DashboardPage() {
 
       {/* Haberler — tarihe göre gruplu, yeniden eskiye */}
       <SectionTitle
+        freshness={news.data?.meta}
         action={
           news.data?.items.length ? (
             <span className="text-xs text-muted-foreground">

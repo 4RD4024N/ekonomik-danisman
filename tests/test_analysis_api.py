@@ -98,6 +98,28 @@ def test_run_with_ingest_first_calls_ingestion():
         assert "price_rows_written" in meta
 
 
+def test_data_status_records_last_ingest_per_category():
+    _seed("STAT.IS")
+    with (
+        patch("app.api.routes_analysis.ingest_all_prices", return_value={}),
+        patch("app.api.routes_analysis.ingest_all_macro", return_value={}),
+        patch("app.api.routes_analysis.ingest_all_news", return_value={}),
+        patch("app.api.routes_analysis.run_alert_checks", return_value={}),
+    ):
+        with TestClient(app) as client:
+            # başlangıçta hiçbir kategori kaydı yok
+            before = client.get("/api/data-status").json()["categories"]
+            assert all(v is None for v in before.values())
+
+            client.post("/api/analysis/run?use_llm=false&ingest_first=true")
+
+            after = client.get("/api/data-status").json()["categories"]
+            assert after["analysis"] is not None
+            assert after["analysis"]["rows_written"] == 1
+            assert after["prices"] is not None  # ingest_first her kategoriyi loglar
+            assert "ran_at" in after["analysis"]
+
+
 def test_run_ingest_first_is_default_true():
     _seed("DEF.IS")
     with (

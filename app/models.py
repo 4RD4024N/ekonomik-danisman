@@ -199,6 +199,23 @@ class Alert(SQLModel, table=True):
     dedup_key: str = Field(index=True, unique=True)
 
 
+class IngestLog(SQLModel, table=True):
+    """Bir veri kategorisi (prices | macro | news | alerts | analysis) için son
+    çekme/güncelleme kaydı. "Bu veri en son ne zaman güncellendi?" sorusuna cevap
+    verir — her endpoint kendi kategorisinin son IngestLog'unu döner.
+
+    Her başarılı ingest sonunda o kategori için YENİ bir satır eklenir (geçmiş
+    kalır, istatistik/teşhis için). UI genelde yalnızca en sonuncuyu gösterir."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    category: str = Field(index=True)  # prices | macro | news | alerts | analysis
+    ran_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    rows_written: int = 0        # eklenen + güncellenen satır
+    sources_ok: int = 0
+    sources_total: int = 0
+    detail: str = ""             # serbest kısa açıklama
+
+
 class DisclaimerAck(SQLModel, table=True):
     """Kullanıcının ilk açılışta yasal uyarıyı kabul ettiğinin kaydı."""
 

@@ -25,6 +25,16 @@ const MOCK: Record<string, unknown> = {
       },
     ],
     unread_count: 1,
+    meta: { ran_at: new Date().toISOString(), rows_written: 3, sources_ok: 0, sources_total: 0, detail: "" },
+  },
+  "/api/data-status": {
+    categories: {
+      prices: { ran_at: new Date().toISOString(), rows_written: 12, sources_ok: 8, sources_total: 8, detail: "" },
+      news: { ran_at: new Date().toISOString(), rows_written: 30, sources_ok: 15, sources_total: 16, detail: "" },
+      macro: { ran_at: new Date(Date.now() - 3600e3).toISOString(), rows_written: 2, sources_ok: 6, sources_total: 8, detail: "" },
+      alerts: { ran_at: new Date().toISOString(), rows_written: 3, sources_ok: 0, sources_total: 0, detail: "" },
+      analysis: { ran_at: new Date(Date.now() - 7200e3).toISOString(), rows_written: 1, sources_ok: 0, sources_total: 0, detail: "AI" },
+    },
   },
   "/api/dashboard/market-summary": {
     instruments: [
@@ -40,15 +50,18 @@ const MOCK: Record<string, unknown> = {
         sparkline: [370, 375, 380, 385, 388],
       },
     ],
+    meta: { ran_at: new Date().toISOString(), rows_written: 12, sources_ok: 8, sources_total: 8, detail: "" },
   },
   "/api/dashboard/macro-summary": {
     series: [{ code: "VIX", name: "VIX", source: "fred", last_value: 14.2, as_of: "2026-09-01T00:00:00" }],
+    meta: { ran_at: new Date(Date.now() - 3600e3).toISOString(), rows_written: 2, sources_ok: 6, sources_total: 8, detail: "" },
   },
   "/api/news": {
     items: [
       { id: 1, source: "CNBC", title: "Bugünkü haber", summary: "", url: "#", published_at: new Date().toISOString(), fetched_at: new Date().toISOString() },
       { id: 2, source: "BBC", title: "Dünkü haber", summary: "", url: "#", published_at: new Date(Date.now() - 26 * 3600e3).toISOString(), fetched_at: new Date().toISOString() },
     ],
+    meta: { ran_at: new Date().toISOString(), rows_written: 30, sources_ok: 15, sources_total: 16, detail: "" },
   },
   "/api/portfolio": {
     items: [
@@ -247,6 +260,15 @@ describe("sayfa render smoke", () => {
     expect(await screen.findByText("Bugünkü haber", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(await screen.findByText("Bugün")).toBeInTheDocument();
     expect(await screen.findByText("Dün")).toBeInTheDocument();
+  });
+
+  it("Veri durumu çubuğu her kategori için son güncelleme zamanını gösterir", async () => {
+    renderApp("/");
+    expect(await screen.findByText("Veri durumu", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText("Fiyatlar:")).toBeInTheDocument();
+    expect(await screen.findByText("Haberler:")).toBeInTheDocument();
+    // "az önce" birden çok yerde olabilir
+    expect((await screen.findAllByText(/az önce|dk önce|sa önce/)).length).toBeGreaterThan(0);
   });
 
   it("Portföy yüklenir, aksiyon planı ve rozet gösterilir", async () => {

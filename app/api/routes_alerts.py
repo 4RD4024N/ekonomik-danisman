@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException
 from sqlmodel import Session, func, select
 
 from app.analysis.alert_rules import run_alert_checks
+from app.analysis.ingest_log import last_ingest, record_ingest
 from app.db import engine
 from app.models import Alert
 
@@ -44,7 +45,11 @@ def list_alerts(limit: int = 50, unread_only: bool = False):
         unread_count = session.exec(
             select(func.count()).select_from(Alert).where(Alert.read_at == None)  # noqa: E711
         ).one()
-        return {"items": [_serialize(a) for a in alerts], "unread_count": unread_count}
+        return {
+            "items": [_serialize(a) for a in alerts],
+            "unread_count": unread_count,
+            "meta": last_ingest(session, "alerts"),
+        }
 
 
 @router.post("/run")
@@ -53,6 +58,7 @@ def run_checks():
     çekmez, /api/ingest/run ile ayrı çağrılmalı)."""
     with Session(engine) as session:
         results = run_alert_checks(session)
+        record_ingest(session, "alerts", rows_written=sum(results.values()))
     return {"created": results, "total": sum(results.values())}
 
 

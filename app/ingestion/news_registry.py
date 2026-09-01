@@ -57,7 +57,12 @@ def ingest_all_news(session: Session, feeds: dict[str, str] | None = None) -> di
         if new_count:
             session.commit()
 
-        results[source_name] = FetchResult(source=source_name, ok=True, points_fetched=new_count)
+        results[source_name] = FetchResult(
+            source=source_name,
+            ok=True,
+            points_fetched=len(raw_items),
+            rows_written=new_count,
+        )
         log.info("ingest.news_ok", source=source_name, new=new_count, total_in_feed=len(raw_items))
 
     return results

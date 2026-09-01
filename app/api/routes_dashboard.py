@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select
 
 from app.analysis.alert_rules import run_alert_checks
+from app.analysis.ingest_log import all_last_ingests, last_ingest, record_ingest
 from app.analysis.price_series import load_daily_prices
 from app.db import engine
 from app.ingestion.news_registry import ingest_all_news
@@ -33,6 +34,18 @@ def _serialize_results(results):
     }
 
 
+def _log_category(session: Session, category: str, results) -> None:
+    """Bir ingest sonucu sözlüğünden IngestLog satırı yazar."""
+    vals = list(results.values())
+    record_ingest(
+        session,
+        category,
+        rows_written=sum(getattr(v, "rows_written", 0) for v in vals),
+        sources_ok=sum(1 for v in vals if v.ok),
+        sources_total=len(vals),
+    )
+
+
 @router.post("/api/ingest/run")
 def run_ingest():
     """Manuel 'Şimdi Analiz Et' öncesi/panelinden tetiklenen veri çekme.
@@ -44,9 +57,13 @@ def run_ingest():
     korunuyor (bkz. PLAN.md § 5.3.2)."""
     with Session(engine) as session:
         price_results = ingest_all_prices(session)
+        _log_category(session, "prices", price_results)
         macro_results = ingest_all_macro(session)
+        _log_category(session, "macro", macro_results)
         news_results = ingest_all_news(session)
+        _log_category(session, "news", news_results)
         alert_results = run_alert_checks(session)
+        record_ingest(session, "alerts", rows_written=sum(alert_results.values()))
 
     return {
         "prices": _serialize_results(price_results),
@@ -72,16 +89,32 @@ def ingest_stream():
     def gen():
         with Session(engine) as session:
             price_results = ingest_all_prices(session)
-            yield _sse_event("prices", {"result": _serialize_results(price_results)})
+            _log_category(session, "prices", price_results)
+            yield _sse_event(
+                "prices",
+                {"result": _serialize_results(price_results), "log": last_ingest(session, "prices")},
+            )
 
             macro_results = ingest_all_macro(session)
-            yield _sse_event("macro", {"result": _serialize_results(macro_results)})
+            _log_category(session, "macro", macro_results)
+            yield _sse_event(
+                "macro",
+                {"result": _serialize_results(macro_results), "log": last_ingest(session, "macro")},
+            )
 
             news_results = ingest_all_news(session)
-            yield _sse_event("news", {"result": _serialize_results(news_results)})
+            _log_category(session, "news", news_results)
+            yield _sse_event(
+                "news",
+                {"result": _serialize_results(news_results), "log": last_ingest(session, "news")},
+            )
 
             alert_results = run_alert_checks(session)
-            yield _sse_event("alerts", {"created": sum(alert_results.values())})
+            record_ingest(session, "alerts", rows_written=sum(alert_results.values()))
+            yield _sse_event(
+                "alerts",
+                {"created": sum(alert_results.values()), "log": last_ingest(session, "alerts")},
+            )
 
         yield _sse_event("done", {})
 
@@ -93,6 +126,14 @@ def ingest_stream():
 
 
 SPARKLINE_DAYS = 14
+
+
+@router.get("/api/data-status")
+def data_status():
+    """Her veri kategorisinin en son ne zaman çekildiği/güncellendiği + kaç satır
+    yazıldığı. UI'da "veriler ne kadar taze" göstergesi için."""
+    with Session(engine) as session:
+        return {"categories": all_last_ingests(session)}
 
 
 @router.get("/api/dashboard/market-summary")
@@ -125,7 +166,7 @@ def market_summary():
                         (df["close"].iloc[-1] - df["close"].iloc[-2]) / df["close"].iloc[-2] * 100, 2
                     )
             summary.append(entry)
-        return {"instruments": summary}
+        return {"instruments": summary, "meta": last_ingest(session, "prices")}
 
 
 @router.get("/api/news")
@@ -149,7 +190,8 @@ def list_news(limit: int = 30):
                     "fetched_at": n.fetched_at.isoformat(),
                 }
                 for n in items
-            ]
+            ],
+            "meta": last_ingest(session, "news"),
         }
 
 
@@ -175,4 +217,4 @@ def macro_summary():
                     "as_of": last_obs.date.isoformat() if last_obs else None,
                 }
             )
-        return {"series": summary}
+        return {"series": summary, "meta": last_ingest(session, "macro")}

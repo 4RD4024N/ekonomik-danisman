@@ -16,6 +16,7 @@ from sqlmodel import Session, select
 
 from app.analysis.alert_rules import run_alert_checks
 from app.analysis.event_extraction import run_event_extraction
+from app.analysis.ingest_log import last_ingest, record_ingest
 from app.analysis.llm_client import monthly_usage_summary
 from app.analysis.llm_synthesis import run_synthesis
 from app.analysis.news_clustering import cluster_recent_news
@@ -59,6 +60,15 @@ def run_analysis(use_llm: bool = True, type: str = "manual", ingest_first: bool 
                 "news_ok": sum(1 for r in news_results.values() if r.ok),
             }
             log.info("analysis.ingest_before_run", **ingest_meta)
+            record_ingest(
+                session,
+                "prices",
+                rows_written=ingest_meta["price_rows_written"],
+                sources_ok=ingest_meta["prices_ok"],
+                sources_total=ingest_meta["prices_total"],
+            )
+            record_ingest(session, "macro", rows_written=ingest_meta["macro_rows_written"])
+            record_ingest(session, "news", sources_ok=ingest_meta["news_ok"])
 
         if use_llm:
             extraction_result = run_event_extraction(session)
@@ -87,6 +97,9 @@ def run_analysis(use_llm: bool = True, type: str = "manual", ingest_first: bool 
         session.add(record)
         session.commit()
         session.refresh(record)
+        record_ingest(
+            session, "analysis", rows_written=1, detail=("AI" if llm_report else "deterministik")
+        )
 
         return {
             "id": record.id,
@@ -113,6 +126,7 @@ def latest_analysis():
             "markdown_report": record.markdown_report,
             "deterministic": json.loads(record.deterministic_json) if record.deterministic_json else None,
             "llm": json.loads(record.llm_json) if record.llm_json else None,
+            "meta": last_ingest(session, "analysis"),
         }
 
 
@@ -135,7 +149,8 @@ def analysis_history(limit: int = 50):
                     "preview": _preview(r.markdown_report),
                 }
                 for r in records
-            ]
+            ],
+            "meta": last_ingest(session, "analysis"),
         }
 
 

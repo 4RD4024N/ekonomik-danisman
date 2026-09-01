@@ -1,10 +1,10 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { cn, fmtPct, changeClass } from "@/lib/utils";
+import { cn, fmtPct, changeClass, timeAgo, fmtDateTime } from "@/lib/utils";
 import { useCountUp } from "@/lib/useCountUp";
-import type { ActionLabel } from "@/lib/types";
-import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import type { ActionLabel, IngestMeta } from "@/lib/types";
+import { TrendingUp, TrendingDown, Minus, Clock } from "lucide-react";
 
 export function HeroNotice({ children }: { children: React.ReactNode }) {
   return (
@@ -39,18 +39,52 @@ export function SectionTitle({
   children,
   className,
   action,
+  freshness,
 }: {
   children: React.ReactNode;
   className?: string;
   action?: React.ReactNode;
+  freshness?: IngestMeta | null;
 }) {
   return (
-    <div className={cn("mt-9 mb-3 flex items-center justify-between gap-3", className)}>
+    <div className={cn("mt-9 mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1", className)}>
       <h2 className="text-lg font-semibold tracking-tight relative inline-flex items-center after:absolute after:-bottom-1 after:left-0 after:h-0.5 after:w-8 after:rounded-full after:bg-primary/60">
         {children}
       </h2>
-      {action}
+      <div className="flex items-center gap-2">
+        {freshness !== undefined && <Freshness meta={freshness} />}
+        {action}
+      </div>
     </div>
+  );
+}
+
+/** "Güncellendi: 3 dk önce" rozeti — bir veri kategorisinin son çekilme zamanı. */
+export function Freshness({
+  meta,
+  label = "Güncellendi",
+}: {
+  meta: IngestMeta | null | undefined;
+  label?: string;
+}) {
+  if (!meta) {
+    return <span className="text-2xs text-muted-foreground">henüz çekilmedi</span>;
+  }
+  const ago = timeAgo(meta.ran_at);
+  const stale = Date.now() - new Date(meta.ran_at + "Z").getTime() > 30 * 60_000;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs",
+        stale ? "bg-warn/10 text-warn" : "bg-muted text-muted-foreground",
+      )}
+      title={`${fmtDateTime(meta.ran_at)} UTC${
+        meta.sources_total ? ` · ${meta.sources_ok}/${meta.sources_total} kaynak` : ""
+      }${meta.rows_written ? ` · ${meta.rows_written} satır` : ""}`}
+    >
+      <Clock className="h-3 w-3" />
+      {label ? `${label}: ${ago}` : ago}
+    </span>
   );
 }
 
