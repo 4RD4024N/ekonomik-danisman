@@ -45,7 +45,10 @@ const MOCK: Record<string, unknown> = {
     series: [{ code: "VIX", name: "VIX", source: "fred", last_value: 14.2, as_of: "2026-09-01T00:00:00" }],
   },
   "/api/news": {
-    items: [{ id: 1, source: "X", title: "Haber", summary: "", url: "#", published_at: null, fetched_at: "2026-09-01T00:00:00" }],
+    items: [
+      { id: 1, source: "CNBC", title: "Bugünkü haber", summary: "", url: "#", published_at: new Date().toISOString(), fetched_at: new Date().toISOString() },
+      { id: 2, source: "BBC", title: "Dünkü haber", summary: "", url: "#", published_at: new Date(Date.now() - 26 * 3600e3).toISOString(), fetched_at: new Date().toISOString() },
+    ],
   },
   "/api/portfolio": {
     items: [
@@ -237,6 +240,13 @@ describe("sayfa render smoke", () => {
     renderApp("/");
     expect(await screen.findByRole("heading", { name: "Panel" })).toBeInTheDocument();
     expect((await screen.findAllByText("Aselsan", {}, { timeout: 4000 })).length).toBeGreaterThan(0);
+  });
+
+  it("Haberler tarihe göre gruplanır (Bugün / Dün)", async () => {
+    renderApp("/");
+    expect(await screen.findByText("Bugünkü haber", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText("Bugün")).toBeInTheDocument();
+    expect(await screen.findByText("Dün")).toBeInTheDocument();
   });
 
   it("Portföy yüklenir, aksiyon planı ve rozet gösterilir", async () => {

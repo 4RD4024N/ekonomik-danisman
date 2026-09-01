@@ -25,14 +25,15 @@ import {
   useLatestAnalysis,
 } from "@/lib/queries";
 import { ASSET_CLASS_LABELS } from "@/lib/types";
-import { fmtMoney, fmtNum, fmtDateTime, cn } from "@/lib/utils";
+import { fmtMoney, fmtNum, fmtDateTime, timeAgo, dayLabel, fmtTime, parseUtc, cn } from "@/lib/utils";
+import type { NewsItem } from "@/lib/types";
 
 const PRIMARY_LIMIT = 8;
 
 export function DashboardPage() {
   const market = useMarketSummary();
   const macro = useMacroSummary();
-  const news = useNews(18);
+  const news = useNews(40);
   const alerts = useAlerts(true);
   const markRead = useMarkAllAlertsRead();
   const ingest = useIngest();
@@ -277,40 +278,104 @@ export function DashboardPage() {
               <div className="mt-1.5 text-xl font-bold tabular-nums">
                 <AnimatedNumber value={s.last_value} format={(v) => fmtNum(v, 2)} />
               </div>
-              <div className="mt-0.5 text-2xs text-muted-foreground">{fmtDateTime(s.as_of)}</div>
+              <div className="mt-0.5 text-2xs text-muted-foreground" title={fmtDateTime(s.as_of)}>
+                {s.as_of ? `veri: ${timeAgo(s.as_of)}` : "veri yok"}
+              </div>
             </Card>
           ))}
         </div>
       )}
 
-      {/* Haberler */}
-      <SectionTitle>Son Haberler</SectionTitle>
+      {/* Haberler — tarihe göre gruplu, yeniden eskiye */}
+      <SectionTitle
+        action={
+          news.data?.items.length ? (
+            <span className="text-xs text-muted-foreground">
+              {news.data.items.length} haber
+              {news.data.items[0]?.published_at
+                ? ` · en yeni ${timeAgo(news.data.items[0].published_at)}`
+                : ""}
+            </span>
+          ) : undefined
+        }
+      >
+        Son Haberler
+      </SectionTitle>
       {news.isLoading ? (
         <SkeletonCards count={4} className="sm:grid-cols-1" />
       ) : (
-        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card card-shadow animate-fade-in-up">
-          {news.data?.items.map((n, i) => (
-            <a
-              key={n.id}
-              href={n.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
-              style={{ animation: "fade-in 0.3s ease-out both", animationDelay: `${i * 30}ms` }}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="text-2xs uppercase tracking-wide text-muted-foreground">
-                  {n.source} · {fmtDateTime(n.published_at ?? n.fetched_at)}
-                </div>
-                <div className="mt-0.5 text-sm font-medium leading-snug transition-colors group-hover:text-primary">
-                  {n.title}
-                </div>
-              </div>
-              <ExternalLink className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
-            </a>
-          ))}
-        </div>
+        <NewsFeed items={news.data?.items ?? []} />
       )}
+    </div>
+  );
+}
+
+function NewsFeed({ items }: { items: NewsItem[] }) {
+  // Yayın tarihine göre kesin sıralama (backend zaten sıralı ama garanti olsun) +
+  // gün gruplarına ayır ("Bugün", "Dün", tarih).
+  const sorted = [...items].sort((a, b) => {
+    const ta = parseUtc(a.published_at ?? a.fetched_at)?.getTime() ?? 0;
+    const tb = parseUtc(b.published_at ?? b.fetched_at)?.getTime() ?? 0;
+    return tb - ta;
+  });
+
+  const groups: { label: string; items: NewsItem[] }[] = [];
+  for (const n of sorted) {
+    const label = dayLabel(n.published_at ?? n.fetched_at);
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.items.push(n);
+    else groups.push({ label, items: [n] });
+  }
+
+  if (!groups.length)
+    return (
+      <div className="rounded-xl border border-dashed border-border bg-muted/30 py-8 text-center text-sm text-muted-foreground">
+        Henüz haber çekilmedi. "Şimdi Veri Çek" ile güncel haberleri alın.
+      </div>
+    );
+
+  return (
+    <div className="space-y-4">
+      {groups.map((g) => (
+        <div key={g.label}>
+          <div className="sticky top-[52px] z-10 -mx-1 mb-1.5 flex items-center gap-2 bg-background/80 px-1 py-1 backdrop-blur">
+            <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {g.label}
+            </span>
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-2xs text-muted-foreground">{g.items.length}</span>
+          </div>
+          <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card card-shadow">
+            {g.items.map((n, i) => (
+              <a
+                key={n.id}
+                href={n.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                style={{ animation: "fade-in 0.25s ease-out both", animationDelay: `${Math.min(i * 20, 300)}ms` }}
+              >
+                <div className="w-12 shrink-0 pt-0.5 text-right">
+                  <span className="text-2xs font-medium tabular-nums text-muted-foreground">
+                    {fmtTime(n.published_at ?? n.fetched_at)}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium leading-snug transition-colors group-hover:text-primary">
+                    {n.title}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
+                    <span className="uppercase tracking-wide">{n.source}</span>
+                    <span>·</span>
+                    <span>{timeAgo(n.published_at ?? n.fetched_at)}</span>
+                  </div>
+                </div>
+                <ExternalLink className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
+              </a>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
