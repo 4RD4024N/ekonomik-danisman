@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}{{ symbol }} — Ekonomik Danışman{% endblock %}
+{% block content %}
+<section class="hero-notice">
+  ⚠️ <strong>Yatırım tavsiyesi değildir.</strong> Aşağıdaki veriler bilgilendirme
+  amaçlıdır, alım/satım önerisi değildir.
+</section>
+
+<div class="page-header">
+  <h1 id="fund-title">{{ symbol }}</h1>
+  <a href="/funds" class="muted small">← Fonlara dön</a>
+</div>
+
+<div id="fund-content">
+  <p class="muted">Yükleniyor…</p>
+</div>
+
+<script>
+const SYMBOL = "{{ symbol }}";
+
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+function fmtChange(pct) {
+  if (pct === null || pct === undefined) return '<span class="muted">—</span>';
+  const cls = pct > 0 ? 'pos' : (pct < 0 ? 'neg' : 'flat');
+  const sign = pct > 0 ? '+' : '';
+  return `<span class="change ${cls}">${sign}${pct.toFixed(2)}%</span>`;
+}
+
+function fmtNum(v, opts) {
+  if (v === null || v === undefined) return '—';
+  return v.toLocaleString('tr-TR', opts || {maximumFractionDigits: 4});
+}
+
+const TREND_LABELS = {yukari: 'Yukarı trend', asagi: 'Aşağı trend', notr: 'Nötr', yetersiz_veri: 'Yetersiz veri'};
+const RSI_LABELS = {asiri_satim: 'Aşırı satım', asiri_alim: 'Aşırı alım', notr: 'Nötr', yetersiz_veri: 'Yetersiz veri'};
+const OUTLOOK_CLASS = {
+  guclu_yukari: 'pos', yukari: 'pos', notr: 'flat', asagi: 'neg', guclu_asagi: 'neg', yetersiz_veri: 'flat'
+};
+const ACTION_CLASS = { AL: 'action-badge-al', TUT: 'action-badge-tut', SAT: 'action-badge-sat' };
+
+async function loadDetail() {
+  const el = document.getElementById('fund-content');
+  try {
+    const res = await fetch(`/api/funds/${SYMBOL}/detail`);
+    const d = await res.json();
+    document.getElementById('fund-title').textContent = `${d.symbol} — ${d.name}`;
+
+    let html = '';
+
+    if (d.stance) {
+      const st = d.stance;
+      const cls = OUTLOOK_CLASS[st.outlook] || 'flat';
+      const actionCls = ACTION_CLASS[st.action_label] || 'action-badge-tut';
+      const strongCls = st.action_strength === 'guclu' ? ' action-badge-strong' : '';
+      html += `
+        <div class="card stance-card">
+          <div class="stance-header">
+            <div class="stance-header-main">
+              <span class="action-badge ${actionCls}${strongCls}" title="Kural tabanlı özet rozet — kişisel/local kullanım">${st.action_label}</span>
+              <h3>Teknik Görünüm <span class="change ${cls}">${escapeHtml(st.outlook_label)}</span></h3>
+            </div>
+          </div>
+          <p class="muted small">AL/TUT/SAT rozeti, kural tabanlı teknik göstergelerden üretilen
+          deterministik bir özet etikettir — kişisel/local kullanımınız için gösterilir, yatırım
+          tavsiyesi değildir (bkz. Sorumluluk Reddi).</p>
+          ${st.reasons.length ? '<div class="stance-list">' + st.reasons.map(r => `<div>✅ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
+          ${st.counter_points.length ? '<div class="stance-list">' + st.counter_points.map(r => `<div>⚠️ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
+        </div>
+      `;
+    }
+
+    html += '<div class="cards mt-4">';
+    if (d.signals && d.signals.last_close !== null) {
+      const s = d.signals;
+      html += `
+        <div class="card">
+          <h3>Son Birim Pay Değeri</h3>
+          <div class="price-row"><span class="price">${fmtNum(s.last_close)}</span>${fmtChange(s.change_pct_1d)}</div>
+          <p class="muted small">TRY</p>
+        </div>
+        <div class="card">
+          <h3>Trend</h3>
+          <p>${TREND_LABELS[s.trend] || s.trend}</p>
+          <p class="muted small">MA50: ${fmtNum(s.ma50)} · MA200: ${fmtNum(s.ma200)}</p>
+        </div>
+        <div class="card">
+          <h3>RSI(14)</h3>
+          <p>${s.rsi14 !== null ? s.rsi14.toFixed(1) : '—'} <span class="muted small">${RSI_LABELS[s.rsi_signal] || ''}</span></p>
+        </div>
+        <div class="card">
+          <h3>Volatilite (ATR%)</h3>
+          <p>${s.atr_pct !== null ? '%' + s.atr_pct.toFixed(2) : '—'}</p>
+        </div>
+      `;
+    } else {
+      html += `<div class="card card-wide"><h3>Teknik Sinyaller</h3><p class="muted small">Henüz fiyat verisi çekilmedi. Panelden "Şimdi Veri Çek" ile başlatabilirsiniz (bu fon izleme listenizdeyse dahil edilir).</p></div>`;
+    }
+    html += '</div>';
+
+    el.innerHTML = html;
+  } catch (e) {
+    el.innerHTML = '<p class="muted">Fon detayı yüklenemedi.</p>';
+  }
+}
+
+loadDetail();
+</script>
+{% endblock %}

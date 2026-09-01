@@ -10,8 +10,6 @@ her enstrüman kendi try/except kapsamında işlenir (PLAN.md § 5.4 Dayanıklı
 
 from __future__ import annotations
 
-from datetime import datetime
-
 import structlog
 from sqlmodel import Session, select
 
@@ -21,6 +19,7 @@ from app.ingestion import (
     macro_fred,
     market_borsapy,
     market_stooq,
+    market_tefas,
     market_yfinance,
 )
 from app.ingestion.base import FetchResult
@@ -69,6 +68,14 @@ def fetch_prices_for_instrument(instrument: Instrument) -> tuple[list, FetchResu
         if points:
             return points, FetchResult(source=market_yfinance.NAME, ok=True, points_fetched=len(points))
         return [], FetchResult(source=market_borsapy.NAME, ok=False, error="all_sources_failed")
+
+    # TEFAS fonları (data_source="tefas", ör. para piyasası fonları) — başka hiçbir
+    # kaynakta yok, fallback zinciri yok (PLAN.md § 5.2.1).
+    if instrument.data_source == market_tefas.NAME:
+        points = market_tefas.fetch_history(symbol)
+        if points:
+            return points, FetchResult(source=market_tefas.NAME, ok=True, points_fetched=len(points))
+        return [], FetchResult(source=market_tefas.NAME, ok=False, error="all_sources_failed")
 
     points = market_yfinance.fetch_history(symbol)
     if points:

@@ -434,6 +434,43 @@ kullanılmaz" kararının kullanıcının kendi onayıyla kısmen geri alınmas�
       kullanmıyor (halüsinasyon riski nedeniyle serbest metin için bu ilke korunuyor),
       yalnızca artık ayrı bir deterministik rozetin var olduğunu biliyor.
 
+### 5.1.5 TEFAS Fon Entegrasyonu (kullanıcı talebi)
+
+Kullanıcı: "farklı fonlar ile ilgili mesela gyp-1 gibi para piyasası fonları
+eurobond gibi şeyleri de belirtmeli." Bunlar TEFAS'ta işlem görüyor, mevcut BIST/
+global hisse/kripto/döviz/emtia kaynaklarında karşılığı yok.
+
+- [x] **Kaynak kararı**: TEFAS'ın eski `BindHistoryInfo` (form-POST) uç noktası
+      2026'da kaldırılmış (bağımsız web araştırmasıyla doğrulandı) — yerine
+      `pytefas` (pip) paketi kullanıldı: TEFAS'ın yenilenen resmi
+      `tefas.gov.tr/api/funds/...` uç noktalarını sarmalıyor, kimlik doğrulama
+      gerektirmiyor, rate-limit'i (6 istek/dk) ve uzun tarih aralıklarını kendisi
+      yönetiyor. Format değişikliği riski paketin bakımcısına devrediliyor —
+      borsapy ile aynı "yarı-resmi kaynak" toleransı.
+- [x] `app/models.py`: `AssetClass.FUND` eklendi (migration gerektirmedi).
+- [x] `app/ingestion/market_tefas.py` (yeni): `search_funds()` (ayrı bir TEFAS arama
+      uç noktası yok — günlük tüm-fon snapshot'ı üzerinde fund_code/fund_name
+      substring eşleşmesi) + `fetch_history()` (`pytefas.Crawler().fetch()`
+      sarmalar, yalnızca `close` doldurulur — TEFAS OHLC vermiyor). Hata/geçersiz
+      kod durumunda `[]` döner (diğer kaynaklarla aynı dayanıklılık ilkesi).
+- [x] `app/ingestion/registry.py`: `fetch_prices_for_instrument()`'a TEFAS dalı
+      eklendi, fallback zinciri yok (fon verisi başka kaynakta yok).
+- [x] Yeni `/api/funds/*` router'ı (`routes_stocks.py` ile birebir aynı desen) +
+      `/funds`, `/funds/{symbol}` sayfaları (`funds.html`, `fund_detail.html`).
+- [x] **Eurobond stratejisi**: TEFAS'ta döviz cinsi/"(DÖVİZ)" ibareli serbest fonlar
+      genel arama akışına zaten dahil (canlı doğrulandı: 2026-08-28 snapshot'ında
+      527 eşleşme) — ayrı bir özel akış gerekmedi. TEFAS dışı gerçek bir Eurobond
+      için mevcut PortfolioPosition manuel giriş akışı (rate_bond) zaten yeterli.
+- [x] 10 yeni test (`test_tefas_ingest.py`, `test_funds.py`, `test_registry_tefas.py`)
+      — DataFrame→PricePoint dönüşümü, hata/boş sonuç toleransı, arama eşleşmesi,
+      registry entegrasyonu, hepsi `pytefas.Crawler.fetch` mock'lanarak (gerçek ağ
+      çağrısı yok). `tests/conftest.py`'ye `app.api.routes_funds` eklendi.
+- [x] **Canlı doğrulama**: gerçek TEFAS API'siyle arama (`"para piyasası"` → 15
+      sonuç, AAL/AC4/AIS/ALE/ANL...), fon ekleme, `/api/ingest/run` ile gerçek
+      fiyat çekimi (`AAL: {ok: true, fetched: 120, source: "tefas"}`), teknik
+      sinyal hesaplama (RSI 86 aşırı alım — para piyasası fonunun istikrarlı
+      yükseliş karakteriyle tutarlı) ve AL/TUT/SAT rozeti üretimi doğrulandı.
+
 ### 5.2 Faz 2 — LLM Sentez
 - [x] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması
       (Haiku 4.5) — `app/analysis/event_extraction.py`. Bir çalıştırmada en fazla 60

@@ -19,6 +19,7 @@ from app.api.routes_alerts import router as alerts_router
 from app.api.routes_analysis import router as analysis_router
 from app.api.routes_backtest import router as backtest_router
 from app.api.routes_dashboard import router as dashboard_router
+from app.api.routes_funds import router as funds_router
 from app.api.routes_portfolio import router as portfolio_router
 from app.api.routes_settings import router as settings_router
 from app.api.routes_stocks import router as stocks_router
@@ -60,6 +61,7 @@ app.include_router(portfolio_router)
 app.include_router(stocks_router)
 app.include_router(backtest_router)
 app.include_router(alerts_router)
+app.include_router(funds_router)
 
 DISCLAIMER_VERSION = "2"  # v2: AL/TUT/SAT rozeti eklendi (DISCLAIMER.md § 1.1) — kullanıcı yeniden onay verir
 
@@ -112,6 +114,16 @@ def stocks_page(request: Request):
 @app.get("/stocks/{symbol}")
 def stock_detail_page(request: Request, symbol: str):
     return templates.TemplateResponse(request=request, name="stock_detail.html", context={"symbol": symbol.upper()})
+
+
+@app.get("/funds")
+def funds_page(request: Request):
+    return templates.TemplateResponse(request=request, name="funds.html", context={})
+
+
+@app.get("/funds/{symbol}")
+def fund_detail_page(request: Request, symbol: str):
+    return templates.TemplateResponse(request=request, name="fund_detail.html", context={"symbol": symbol.upper()})
 
 
 @app.get("/portfolio")

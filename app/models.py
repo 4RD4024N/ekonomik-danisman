@@ -18,17 +18,18 @@ class AssetClass(str, Enum):
     GLOBAL_EQUITY = "global_equity"
     CRYPTO = "crypto"
     RATE_BOND = "rate_bond"
+    FUND = "fund"  # TEFAS fonları — para piyasası, borçlanma, döviz/Eurobond vb.
 
 
 class Instrument(SQLModel, table=True):
-    """İzlenen enstrüman (hisse, endeks, döviz çifti, emtia, kripto...)."""
+    """İzlenen enstrüman (hisse, endeks, döviz çifti, emtia, kripto, fon...)."""
 
     id: int | None = Field(default=None, primary_key=True)
     symbol: str = Field(index=True, unique=True)
     name: str
     asset_class: AssetClass
     currency: str = "TRY"
-    data_source: str = "yfinance"  # yfinance | stooq | evds | fred | coingecko
+    data_source: str = "yfinance"  # yfinance | stooq | evds | fred | coingecko | borsapy | tefas
     active: bool = True
 
 
