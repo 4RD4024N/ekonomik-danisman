@@ -127,7 +127,7 @@ function AdviceBody({ data }: { data: NonNullable<ReturnType<typeof usePortfolio
 
       <h3 className="mb-2.5 text-base font-semibold">Portföydeki Hisseler</h3>
       {holdings.length ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {holdings.map((h) => (
             <AdviceCard key={h.position_id} x={h} />
           ))}
@@ -143,7 +143,7 @@ function AdviceBody({ data }: { data: NonNullable<ReturnType<typeof usePortfolio
         </span>
       </h3>
       {buyRated.length ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {buyRated.map((c) => (
             <AdviceCard key={c.instrument_id} x={c} candidate />
           ))}
@@ -158,7 +158,7 @@ function AdviceBody({ data }: { data: NonNullable<ReturnType<typeof usePortfolio
             <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" />
             Diğer izlenen hisseler ({other.length}) — TUT/SAT eğilimli
           </summary>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="stagger mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {other.map((c) => (
               <AdviceCard key={c.instrument_id} x={c} candidate />
             ))}

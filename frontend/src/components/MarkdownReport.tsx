@@ -103,5 +103,5 @@ export function MarkdownReport({ markdown }: { markdown: string }) {
   }
   if (tableRows.length) flushTable();
 
-  return <div className="text-sm">{out}</div>;
+  return <div className="animate-fade-in text-sm">{out}</div>;
 }

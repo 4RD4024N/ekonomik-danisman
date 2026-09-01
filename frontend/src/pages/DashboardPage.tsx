@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { RefreshCw, ArrowUpRight, ArrowDownRight, ExternalLink } from "lucide-react";
+import { RefreshCw, ArrowUpRight, ArrowDownRight, ExternalLink, Wallet, LineChart } from "lucide-react";
 import {
   PageHeader,
   HeroNotice,
@@ -9,6 +9,7 @@ import {
   Sparkline,
   ChangeText,
   StatCard,
+  AnimatedNumber,
 } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -60,7 +61,7 @@ export function DashboardPage() {
     <div>
       <PageHeader title="Panel">
         <Button onClick={() => ingest.mutate()} disabled={ingest.isPending}>
-          <RefreshCw className={cn("h-4 w-4", ingest.isPending && "animate-spin")} />
+          <RefreshCw className={cn("h-4 w-4 transition-transform", ingest.isPending && "animate-spin-slow")} />
           {ingest.isPending ? "Veri çekiliyor…" : "Şimdi Veri Çek"}
         </Button>
       </PageHeader>
@@ -73,10 +74,16 @@ export function DashboardPage() {
       )}
 
       {/* Üst özet: portföy + analiz */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Portföy Değeri"
-          value={fmtMoney(portfolio.data?.summary.total_market_value, "TRY")}
+          icon={<Wallet className="h-4 w-4" />}
+          value={
+            <AnimatedNumber
+              value={portfolio.data?.summary.total_market_value ?? null}
+              format={(v) => fmtMoney(v, "TRY")}
+            />
+          }
           sub={
             portfolio.data
               ? `${portfolio.data.summary.positions_count} pozisyon · ${portfolio.data.summary.priced_count} fiyatlandı`
@@ -85,7 +92,14 @@ export function DashboardPage() {
         />
         <StatCard
           label="Toplam K/Z"
-          value={pnl != null ? fmtMoney(pnl, "TRY") : "—"}
+          icon={<LineChart className="h-4 w-4" />}
+          value={
+            pnl != null ? (
+              <AnimatedNumber value={pnl} format={(v) => fmtMoney(v, "TRY")} />
+            ) : (
+              "—"
+            )
+          }
           accent={pnl == null ? undefined : pnl >= 0 ? "pos" : "neg"}
           sub={pnlPct != null ? <ChangeText value={pnlPct} withIcon /> : undefined}
         />
@@ -105,10 +119,10 @@ export function DashboardPage() {
           </Card>
         </Link>
         <Link to="/portfolio" className="contents">
-          <Card interactive className="flex flex-col justify-center p-4">
+          <Card interactive className="group flex flex-col justify-center p-4">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold">Portföyü Aç</span>
-              <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
+              <ArrowUpRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">Aksiyon planı & dağılım grafikleri</p>
           </Card>
@@ -127,9 +141,15 @@ export function DashboardPage() {
           >
             🔔 Uyarılar
           </SectionTitle>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="stagger grid gap-2 sm:grid-cols-2">
             {alerts.data!.items.slice(0, 6).map((a) => (
-              <Card key={a.id} className="p-3.5">
+              <Card
+                key={a.id}
+                className={cn(
+                  "border-l-[3px] p-3.5",
+                  a.severity >= 3 ? "border-l-neg" : a.severity === 2 ? "border-l-warn" : "border-l-border",
+                )}
+              >
                 <div className="flex items-start gap-2">
                   <Badge variant={a.severity >= 3 ? "neg" : a.severity === 2 ? "warn" : "muted"}>
                     {a.severity >= 3 ? "kritik" : a.severity === 2 ? "önemli" : "bilgi"}
@@ -149,11 +169,11 @@ export function DashboardPage() {
       {movers.length > 0 && (
         <>
           <SectionTitle>Bugün Öne Çıkanlar</SectionTitle>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {movers.map((m) => {
               const up = (m.change_pct ?? 0) >= 0;
               return (
-                <Card key={m.symbol} className="p-4">
+                <Card key={m.symbol} className="group p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold">{m.name}</div>
@@ -163,7 +183,7 @@ export function DashboardPage() {
                     </div>
                     <div
                       className={cn(
-                        "grid h-7 w-7 shrink-0 place-items-center rounded-lg",
+                        "grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-transform group-hover:scale-110",
                         up ? "bg-pos/12 text-pos" : "bg-neg/12 text-neg",
                       )}
                     >
@@ -176,7 +196,9 @@ export function DashboardPage() {
                   </div>
                   <div className="mt-2 flex items-end justify-between">
                     <div>
-                      <div className="text-lg font-bold tabular-nums">{fmtNum(m.last_close, 2)}</div>
+                      <div className="text-lg font-bold tabular-nums">
+                        <AnimatedNumber value={m.last_close} format={(v) => fmtNum(v, 2)} />
+                      </div>
                       <ChangeText value={m.change_pct} className="text-sm" />
                     </div>
                     <Sparkline data={m.sparkline} />
@@ -203,14 +225,15 @@ export function DashboardPage() {
       {market.isLoading ? (
         <SkeletonCards count={8} />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card card-shadow">
+        <div className="overflow-hidden rounded-xl border border-border bg-card card-shadow animate-fade-in-up">
           {shown.map((m, i) => (
             <div
               key={m.symbol}
               className={cn(
-                "flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40",
+                "group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40",
                 i > 0 && "border-t border-border",
               )}
+              style={{ animation: "fade-in 0.3s ease-out both", animationDelay: `${i * 35}ms` }}
             >
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{m.name}</div>
@@ -218,7 +241,7 @@ export function DashboardPage() {
                   {ASSET_CLASS_LABELS[m.asset_class] ?? m.asset_class} · {m.symbol}
                 </div>
               </div>
-              <Sparkline data={m.sparkline} className="hidden sm:block" />
+              <Sparkline data={m.sparkline} className="hidden opacity-70 transition-opacity group-hover:opacity-100 sm:block" />
               <div className="w-24 text-right">
                 <div className="text-sm font-semibold tabular-nums">{fmtNum(m.last_close, 2)}</div>
               </div>
@@ -235,11 +258,13 @@ export function DashboardPage() {
       {macro.isLoading ? (
         <SkeletonCards count={4} />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {macro.data?.series.map((s) => (
             <Card key={s.code} className="p-4">
               <div className="text-sm font-medium leading-snug">{s.name}</div>
-              <div className="mt-1.5 text-xl font-bold tabular-nums">{fmtNum(s.last_value, 2)}</div>
+              <div className="mt-1.5 text-xl font-bold tabular-nums">
+                <AnimatedNumber value={s.last_value} format={(v) => fmtNum(v, 2)} />
+              </div>
               <div className="mt-0.5 text-2xs text-muted-foreground">{fmtDateTime(s.as_of)}</div>
             </Card>
           ))}
@@ -251,24 +276,25 @@ export function DashboardPage() {
       {news.isLoading ? (
         <SkeletonCards count={4} className="sm:grid-cols-1" />
       ) : (
-        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card card-shadow">
-          {news.data?.items.map((n) => (
+        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card card-shadow animate-fade-in-up">
+          {news.data?.items.map((n, i) => (
             <a
               key={n.id}
               href={n.url}
               target="_blank"
               rel="noopener noreferrer"
               className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
+              style={{ animation: "fade-in 0.3s ease-out both", animationDelay: `${i * 30}ms` }}
             >
               <div className="min-w-0 flex-1">
                 <div className="text-2xs uppercase tracking-wide text-muted-foreground">
                   {n.source} · {fmtDateTime(n.published_at ?? n.fetched_at)}
                 </div>
-                <div className="mt-0.5 text-sm font-medium leading-snug group-hover:text-primary">
+                <div className="mt-0.5 text-sm font-medium leading-snug transition-colors group-hover:text-primary">
                   {n.title}
                 </div>
               </div>
-              <ExternalLink className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+              <ExternalLink className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
             </a>
           ))}
         </div>

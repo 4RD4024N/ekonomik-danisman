@@ -9,8 +9,9 @@ const Card = React.forwardRef<
     ref={ref}
     className={cn(
       "rounded-xl border border-border bg-card text-card-foreground card-shadow animate-fade-in-up",
+      "transition-[transform,box-shadow,border-color] duration-300 ease-out-expo",
       interactive &&
-        "transition-all duration-200 ease-out-expo hover:border-primary/40 hover:card-shadow-lg hover:-translate-y-0.5",
+        "cursor-pointer hover:border-primary/40 hover:card-shadow-lg hover:-translate-y-1 active:translate-y-0 active:scale-[0.99]",
       className,
     )}
     {...props}

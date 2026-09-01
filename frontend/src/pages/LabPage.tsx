@@ -216,7 +216,7 @@ export function LabPage() {
           </p>
 
           <SectionTitle>Ayrıntılı Metrikler — {horizon} Gün</SectionTitle>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="stagger grid gap-3 md:grid-cols-2">
             {byH.map((r) => (
               <ScorerCard key={r.scorer} r={r} active={r.scorer === choice.data?.active} />
             ))}

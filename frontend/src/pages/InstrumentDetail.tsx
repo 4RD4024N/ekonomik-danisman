@@ -177,7 +177,7 @@ export function InstrumentDetail({ kind }: { kind: "stocks" | "funds" }) {
           )}
 
           {d.signals && d.signals.last_close != null && (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <StatCard label="Son Kapanış" value={fmtNum(d.signals.last_close, 4)} sub="TRY" />
               <StatCard
                 label="Trend"
@@ -210,7 +210,7 @@ export function InstrumentDetail({ kind }: { kind: "stocks" | "funds" }) {
           {d.fundamentals && (
             <div>
               <SectionTitle>Temel Veriler</SectionTitle>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
                   label="Piyasa Değeri"
                   value={

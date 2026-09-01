@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BarChart3 } from "lucide-react";
-import { PageHeader, HeroNotice, LoadingBlock } from "@/components/common";
+import { PageHeader, HeroNotice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { MarkdownReport } from "@/components/MarkdownReport";
@@ -76,14 +76,14 @@ export function AnalysisPage() {
         </p>
       )}
 
-      {latest.isLoading ? (
-        <LoadingBlock />
+      {latest.isLoading || run.isPending ? (
+        <ReportSkeleton pending={run.isPending} />
       ) : markdown ? (
-        <Card>
+        <Card key={result ? "fresh" : "stored"} className="animate-fade-in-up">
           <CardContent className="pt-4">
             {result ? (
-              <div className="text-xs text-muted-foreground mb-2">
-                Şimdi üretildi{result.llm ? " · 🤖 AI sentezi dahil" : ""}
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-md bg-pos/12 px-2 py-0.5 text-xs font-medium text-pos animate-scale-in">
+                ● Şimdi üretildi{result.llm ? " · 🤖 AI sentezi dahil" : ""}
               </div>
             ) : (
               latest.data?.exists && (
@@ -101,6 +101,27 @@ export function AnalysisPage() {
           Henüz rapor yok. "Şimdi Analiz Et" ile mevcut veriden bir rapor üretebilirsiniz.
         </p>
       )}
+    </div>
+  );
+}
+
+function ReportSkeleton({ pending }: { pending: boolean }) {
+  return (
+    <div className="rounded-xl border border-border bg-card card-shadow p-5">
+      {pending && (
+        <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+          <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+          Rapor üretiliyor…
+        </div>
+      )}
+      <div className="space-y-3">
+        <div className="skeleton h-6 w-1/3" />
+        <div className="skeleton h-4 w-2/3" />
+        <div className="skeleton h-4 w-1/2" />
+        <div className="skeleton h-24 w-full" />
+        <div className="skeleton h-4 w-3/4" />
+        <div className="skeleton h-4 w-2/5" />
+      </div>
     </div>
   );
 }

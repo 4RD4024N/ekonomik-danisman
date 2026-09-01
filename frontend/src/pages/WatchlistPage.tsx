@@ -109,7 +109,7 @@ export function WatchlistPage({ kind }: { kind: "stocks" | "funds" }) {
       ) : !watched.data?.items.length ? (
         <EmptyBlock>Henüz eklenmedi. Yukarıdan arayıp ekleyebilirsiniz.</EmptyBlock>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {watched.data.items.map((i) => (
             <Card key={i.id} interactive className="group p-4">
               <div className="flex items-start justify-between gap-2">

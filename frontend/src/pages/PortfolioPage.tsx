@@ -11,6 +11,7 @@ import {
   ActionBadge,
   ChangeText,
   StatCard,
+  AnimatedNumber,
 } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -55,16 +56,32 @@ export function PortfolioPage() {
         data &&
         s && (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <StatCard label="Toplam Maliyet" value={fmtMoney(s.total_cost_basis, "TRY")} />
+            <div className="stagger grid gap-4 sm:grid-cols-3">
+              <StatCard
+                label="Toplam Maliyet"
+                value={
+                  <AnimatedNumber value={s.total_cost_basis} format={(v) => fmtMoney(v, "TRY")} />
+                }
+              />
               <StatCard
                 label="Güncel Değer"
-                value={fmtMoney(s.total_market_value, "TRY")}
+                value={
+                  <AnimatedNumber
+                    value={s.total_market_value ?? null}
+                    format={(v) => fmtMoney(v, "TRY")}
+                  />
+                }
                 sub={`${s.priced_count}/${s.positions_count} pozisyon fiyatlandı`}
               />
               <StatCard
                 label="Toplam K/Z"
-                value={s.total_pnl != null ? fmtMoney(s.total_pnl, "TRY") : "—"}
+                value={
+                  s.total_pnl != null ? (
+                    <AnimatedNumber value={s.total_pnl} format={(v) => fmtMoney(v, "TRY")} />
+                  ) : (
+                    "—"
+                  )
+                }
                 accent={s.total_pnl == null ? undefined : s.total_pnl >= 0 ? "pos" : "neg"}
                 sub={
                   s.total_pnl != null && s.total_cost_basis ? (
@@ -75,7 +92,7 @@ export function PortfolioPage() {
             </div>
 
             {(Object.keys(s.by_asset_class).length > 0 || s.by_position.length > 0) && (
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div className="stagger mt-4 grid gap-4 md:grid-cols-2">
                 {Object.keys(s.by_asset_class).length > 0 && (
                   <Card>
                     <CardHeader>
@@ -263,7 +280,7 @@ function PositionsTable({
               {hasDetail && open && (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={9} className="bg-muted/20 py-4">
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid animate-fade-in-down gap-4 sm:grid-cols-2">
                       {i.stance!.reasons.length > 0 && (
                         <div>
                           <div className="mb-1.5 inline-flex rounded-md bg-pos/12 px-2 py-0.5 text-2xs font-semibold text-pos">

@@ -37,12 +37,15 @@ export function PriceChart({
           tickFormatter={(v: number) => fmtNum(v, 0)}
         />
         <Tooltip
+          animationDuration={150}
+          cursor={{ stroke: t.primary, strokeWidth: 1, strokeDasharray: "4 4" }}
           contentStyle={{
             background: t.tooltipBg,
             border: `1px solid ${t.tooltipBorder}`,
             borderRadius: 10,
             fontSize: 12,
-            boxShadow: "0 8px 24px -8px rgba(0,0,0,0.3)",
+            boxShadow: "0 12px 32px -8px rgba(0,0,0,0.35)",
+            padding: "8px 12px",
           }}
           formatter={(v: number) => [fmtNum(v, 4), "Kapanış"]}
         />
@@ -52,7 +55,10 @@ export function PriceChart({
           stroke={t.primary}
           strokeWidth={2}
           fill="url(#priceFill)"
-          animationDuration={600}
+          animationDuration={900}
+          animationEasing="ease-out"
+          activeDot={{ r: 4, strokeWidth: 2, stroke: t.tooltipBg }}
+          dot={false}
         />
       </AreaChart>
     </ResponsiveContainer>

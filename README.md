@@ -66,7 +66,8 @@ tek başına eski (veya hiç) derlemeyi gösterir — bu durumda açıklayıcı 
 ## Test
 
 ```bash
-pytest
+pytest                        # backend (API + analiz motorları)
+cd frontend && npm test       # frontend (sayfa render smoke + hook testleri, Vitest)
 ```
 
 ## Bakım betikleri
