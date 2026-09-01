@@ -91,7 +91,11 @@ def test_run_with_ingest_first_calls_ingestion():
         mm.assert_called_once()
         mn.assert_called_once()
         meta = r.json()["ingest_meta"]
-        assert meta == {"prices_ok": 1, "prices_total": 1, "macro_ok": 1, "news_ok": 1}
+        assert meta["prices_ok"] == 1
+        assert meta["prices_total"] == 1
+        assert meta["macro_ok"] == 1
+        assert meta["news_ok"] == 1
+        assert "price_rows_written" in meta
 
 
 def test_run_ingest_first_is_default_true():

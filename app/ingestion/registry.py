@@ -10,6 +10,8 @@ her enstrüman kendi try/except kapsamında işlenir (PLAN.md § 5.4 Dayanıklı
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import structlog
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -44,6 +46,10 @@ YFINANCE_TO_STOOQ = {
 }
 
 CRYPTO_SYMBOLS = set(crypto_coingecko.COIN_ID_MAP.keys())
+
+# Son bu kadar günün fiyatı, her çekimde kaynaktaki güncel değerle üzerine yazılır
+# (gün-içi güncelleme / geç gelen düzeltmeler için). Daha eski günler dokunulmaz.
+RECENT_UPSERT_DAYS = 4
 
 
 def fetch_prices_for_instrument(instrument: Instrument) -> tuple[list, FetchResult]:
@@ -92,39 +98,52 @@ def fetch_prices_for_instrument(instrument: Instrument) -> tuple[list, FetchResu
 
 
 def ingest_all_prices(session: Session) -> dict[str, FetchResult]:
-    """Aktif tüm enstrümanlar için fiyat çeker ve SQLite'a yazar (upsert-benzeri: aynı
-    instrument+date için yeni kayıt eklemez)."""
+    """Aktif tüm enstrümanlar için fiyat çeker ve SQLite'a yazar.
+
+    Upsert davranışı:
+      - Geçmiş günler: yalnızca eksik olan gün eklenir (mevcut kapanış değişmez).
+      - SON birkaç gün (RECENT_UPSERT_DAYS): kaynaktan gelen kapanış farklıysa
+        mevcut satır GÜNCELLENİR. Böylece gün içinde "Veri Çek"e basınca
+        bugünün fiyatı en güncel değere çekilir (kullanıcı talebi: "veri çek'e
+        bassam bile aynı verileri görüyorum").
+    """
     results: dict[str, FetchResult] = {}
     instruments = session.exec(select(Instrument).where(Instrument.active == True)).all()  # noqa: E712
+
+    upsert_cutoff = (datetime.utcnow() - timedelta(days=RECENT_UPSERT_DAYS)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
 
     for instrument in instruments:
         points, result = fetch_prices_for_instrument(instrument)
         results[instrument.symbol] = result
+        result.points_fetched = len(points)
 
         if not points:
             log.warning("ingest.price_failed", symbol=instrument.symbol, source=result.source)
             continue
 
-        existing_dates = set(
-            session.exec(
-                select(Price.date).where(Price.instrument_id == instrument.id)
-            ).all()
-        )
+        existing: dict[datetime, Price] = {
+            r.date.replace(tzinfo=None): r
+            for r in session.exec(select(Price).where(Price.instrument_id == instrument.id)).all()
+        }
         # Aynı çekimde bir gün birden çok noktayla dönebilir (ör. intraday) —
         # gün başına yalnızca sonuncusunu al ki UNIQUE(instrument_id, date) ihlal olmasın.
+        # tzinfo ATILIR: bazı kaynaklar (borsapy) tz-aware datetime döner, DB'deki
+        # kayıtlar naive — aksi halde dict/DB anahtarı eşleşmez ve upsert çalışmaz.
         by_day: dict = {}
         for p in points:
             if p.close is None or p.close != p.close:  # NaN/None güvenlik ağı — close NOT NULL
                 continue
-            day = p.date.replace(hour=0, minute=0, second=0, microsecond=0)
+            day = p.date.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
             by_day[day] = p
 
-        new_count = 0
+        added = 0
+        updated = 0
         for day, p in sorted(by_day.items()):
-            if day in existing_dates:
-                continue
-            session.add(
-                Price(
+            row = existing.get(day)
+            if row is None:
+                new_row = Price(
                     instrument_id=instrument.id,
                     date=day,
                     open=p.open,
@@ -134,18 +153,35 @@ def ingest_all_prices(session: Session) -> dict[str, FetchResult]:
                     volume=p.volume,
                     source=result.source,
                 )
-            )
-            existing_dates.add(day)
-            new_count += 1
-        if new_count:
+                session.add(new_row)
+                existing[day] = new_row
+                added += 1
+            elif day >= upsert_cutoff and abs(row.close - p.close) > 1e-9:
+                row.close = p.close
+                row.open = p.open if p.open is not None else row.open
+                row.high = p.high if p.high is not None else row.high
+                row.low = p.low if p.low is not None else row.low
+                row.volume = p.volume if p.volume is not None else row.volume
+                row.source = result.source
+                session.add(row)
+                updated += 1
+
+        if added or updated:
             try:
                 session.commit()
             except IntegrityError:
-                # UNIQUE(instrument_id, date) — başka bir yol aynı günü yazmış; güvenle atla.
                 session.rollback()
                 log.warning("ingest.price_dup_skipped", symbol=instrument.symbol)
-                new_count = 0
-        log.info("ingest.price_ok", symbol=instrument.symbol, source=result.source, new=new_count)
+                added = updated = 0
+
+        result.rows_written = added + updated
+        log.info(
+            "ingest.price_ok",
+            symbol=instrument.symbol,
+            source=result.source,
+            added=added,
+            updated=updated,
+        )
 
     return results
 
@@ -173,24 +209,35 @@ def ingest_macro_series(session: Session, code: str, source: str, name: str, ser
     if not points:
         return FetchResult(source=source, ok=False, error="no_data_or_no_key")
 
-    existing_dates = set(
-        session.exec(
-            select(MacroObservation.date).where(MacroObservation.series_id == series.id)
+    existing: dict[datetime, MacroObservation] = {
+        o.date.replace(tzinfo=None): o
+        for o in session.exec(
+            select(MacroObservation).where(MacroObservation.series_id == series.id)
         ).all()
+    }
+    upsert_cutoff = (datetime.utcnow() - timedelta(days=RECENT_UPSERT_DAYS * 2)).replace(
+        hour=0, minute=0, second=0, microsecond=0
     )
-    new_count = 0
+    added = updated = 0
     for p in points:
-        day = p.date.replace(hour=0, minute=0, second=0, microsecond=0)
-        if day in existing_dates:
-            continue
-        session.add(MacroObservation(series_id=series.id, date=day, value=p.value))
-        existing_dates.add(day)
-        new_count += 1
-    if new_count:
+        day = p.date.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+        row = existing.get(day)
+        if row is None:
+            new_obs = MacroObservation(series_id=series.id, date=day, value=p.value)
+            session.add(new_obs)
+            existing[day] = new_obs
+            added += 1
+        elif day >= upsert_cutoff and abs(row.value - p.value) > 1e-9:
+            row.value = p.value
+            session.add(row)
+            updated += 1
+    if added or updated:
         session.commit()
 
-    log.info("ingest.macro_ok", code=code, source=source, new=new_count)
-    return FetchResult(source=source, ok=True, points_fetched=new_count)
+    log.info("ingest.macro_ok", code=code, source=source, added=added, updated=updated)
+    return FetchResult(
+        source=source, ok=True, points_fetched=len(points), rows_written=added + updated
+    )
 
 
 def ingest_all_macro(session: Session) -> dict[str, FetchResult]:

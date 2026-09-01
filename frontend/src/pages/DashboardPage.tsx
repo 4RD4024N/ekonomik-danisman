@@ -72,6 +72,18 @@ export function DashboardPage() {
       {ingest.isError && (
         <p className="mb-3 text-sm text-neg">{(ingest.error as Error).message}</p>
       )}
+      {ingest.isSuccess && ingest.data && (
+        <p className="mb-3 text-sm text-pos animate-fade-in">
+          ✓ Güncellendi: {ingest.data.price_rows_written} fiyat satırı (
+          {ingest.data.price_sources_ok}/{ingest.data.price_sources_total} kaynak),{" "}
+          {ingest.data.macro_rows_written} makro,{" "}
+          {ingest.data.news_sources_ok} haber kaynağı
+          {ingest.data.alerts_created > 0 ? `, ${ingest.data.alerts_created} yeni uyarı` : ""}.
+          {ingest.data.price_rows_written === 0 &&
+            ingest.data.macro_rows_written === 0 &&
+            " Yeni veri yok — piyasalar kapalı veya veri zaten güncel."}
+        </p>
+      )}
 
       {/* Üst özet: portföy + analiz */}
       <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

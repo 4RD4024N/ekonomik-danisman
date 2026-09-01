@@ -31,11 +31,16 @@ class MacroPoint:
 @dataclass(slots=True)
 class FetchResult:
     """Bir ingestion çağrısının sonucu — kısmi hatalarda bile diğer kaynaklar etkilenmesin diye
-    exception fırlatmak yerine bu sarmalayıcı kullanılır."""
+    exception fırlatmak yerine bu sarmalayıcı kullanılır.
+
+    points_fetched : kaynaktan dönen toplam nokta sayısı (bilgi amaçlı)
+    rows_written   : DB'ye gerçekten yazılan/güncellenen satır sayısı (kullanıcıya bunu göster)
+    """
 
     source: str
     ok: bool
     points_fetched: int = 0
+    rows_written: int = 0
     error: str = ""
 
 

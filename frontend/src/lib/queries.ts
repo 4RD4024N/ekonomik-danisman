@@ -232,22 +232,64 @@ export const useUpdateSchedule = () => {
 };
 
 // --- Ingest (SSE) ---
+export interface IngestSummary {
+  price_rows_written: number;
+  price_sources_ok: number;
+  price_sources_total: number;
+  macro_rows_written: number;
+  news_sources_ok: number;
+  alerts_created: number;
+}
+
+type StageResult = Record<string, { ok: boolean; fetched: number; written: number }>;
+
 export const useIngest = () => {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation<IngestSummary>({
     mutationFn: () =>
-      new Promise<void>((resolve, reject) => {
+      new Promise<IngestSummary>((resolve, reject) => {
         const es = new EventSource("/api/ingest/stream");
+        const sum: IngestSummary = {
+          price_rows_written: 0,
+          price_sources_ok: 0,
+          price_sources_total: 0,
+          macro_rows_written: 0,
+          news_sources_ok: 0,
+          alerts_created: 0,
+        };
+        const tally = (r: StageResult) => {
+          const vals = Object.values(r);
+          return {
+            written: vals.reduce((a, v) => a + (v.written ?? 0), 0),
+            ok: vals.filter((v) => v.ok).length,
+            total: vals.length,
+          };
+        };
         es.onmessage = (e) => {
           try {
             const data = JSON.parse(e.data);
-            if (data.stage === "prices") qc.invalidateQueries({ queryKey: ["market-summary"] });
-            if (data.stage === "macro") qc.invalidateQueries({ queryKey: ["macro-summary"] });
-            if (data.stage === "news") qc.invalidateQueries({ queryKey: ["news"] });
-            if (data.stage === "alerts") qc.invalidateQueries({ queryKey: ["alerts"] });
+            if (data.stage === "prices") {
+              const t = tally(data.result as StageResult);
+              sum.price_rows_written = t.written;
+              sum.price_sources_ok = t.ok;
+              sum.price_sources_total = t.total;
+              qc.invalidateQueries({ queryKey: ["market-summary"] });
+            }
+            if (data.stage === "macro") {
+              sum.macro_rows_written = tally(data.result as StageResult).written;
+              qc.invalidateQueries({ queryKey: ["macro-summary"] });
+            }
+            if (data.stage === "news") {
+              sum.news_sources_ok = tally(data.result as StageResult).ok;
+              qc.invalidateQueries({ queryKey: ["news"] });
+            }
+            if (data.stage === "alerts") {
+              sum.alerts_created = data.created ?? 0;
+              qc.invalidateQueries({ queryKey: ["alerts"] });
+            }
             if (data.stage === "done") {
               es.close();
-              resolve();
+              resolve(sum);
             }
           } catch {
             /* yut */

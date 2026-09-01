@@ -53,7 +53,9 @@ def run_analysis(use_llm: bool = True, type: str = "manual", ingest_first: bool 
             ingest_meta = {
                 "prices_ok": sum(1 for r in price_results.values() if r.ok),
                 "prices_total": len(price_results),
+                "price_rows_written": sum(r.rows_written for r in price_results.values()),
                 "macro_ok": sum(1 for r in macro_results.values() if r.ok),
+                "macro_rows_written": sum(r.rows_written for r in macro_results.values()),
                 "news_ok": sum(1 for r in news_results.values() if r.ok),
             }
             log.info("analysis.ingest_before_run", **ingest_meta)

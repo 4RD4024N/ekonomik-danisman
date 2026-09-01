@@ -22,7 +22,13 @@ router = APIRouter()
 
 def _serialize_results(results):
     return {
-        k: {"ok": v.ok, "fetched": v.points_fetched, "source": v.source, "error": v.error}
+        k: {
+            "ok": v.ok,
+            "fetched": v.points_fetched,   # kaynaktan dönen toplam nokta
+            "written": v.rows_written,     # DB'ye yazılan/güncellenen satır
+            "source": v.source,
+            "error": v.error,
+        }
         for k, v in results.items()
     }
 
