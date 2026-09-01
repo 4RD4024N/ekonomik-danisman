@@ -56,6 +56,7 @@ const RSI_LABELS = {asiri_satim: 'Aşırı satım', asiri_alim: 'Aşırı alım'
 const OUTLOOK_CLASS = {
   guclu_yukari: 'pos', yukari: 'pos', notr: 'flat', asagi: 'neg', guclu_asagi: 'neg', yetersiz_veri: 'flat'
 };
+const ACTION_CLASS = { AL: 'action-badge-al', TUT: 'action-badge-tut', SAT: 'action-badge-sat' };
 
 let INSTRUMENT_ID = null;
 
@@ -73,15 +74,21 @@ async function loadDetail() {
     if (d.stance) {
       const st = d.stance;
       const cls = OUTLOOK_CLASS[st.outlook] || 'flat';
+      const actionCls = ACTION_CLASS[st.action_label] || 'action-badge-tut';
+      const strongCls = st.action_strength === 'guclu' ? ' action-badge-strong' : '';
       html += `
         <div class="card stance-card">
           <div class="stance-header">
-            <h3>Teknik Görünüm <span class="change ${cls}">${escapeHtml(st.outlook_label)}</span></h3>
+            <div class="stance-header-main">
+              <span class="action-badge ${actionCls}${strongCls}" title="Kural tabanlı özet rozet — kişisel/local kullanım">${st.action_label}</span>
+              <h3>Teknik Görünüm <span class="change ${cls}">${escapeHtml(st.outlook_label)}</span></h3>
+            </div>
             <button id="ai-synthesis-btn" class="btn btn-primary btn-sm" onclick="requestAiSynthesis()">🤖 İncele (AI)</button>
           </div>
-          <p class="muted small">Bu görünüm kural tabanlı teknik göstergeler + güncel faiz/risk iştahı
-          (makro rejim) verilerinden üretilir; bir alım/satım önerisi değildir, yalnızca mevcut
-          sinyallerin özetidir.</p>
+          <p class="muted small">AL/TUT/SAT rozeti, kural tabanlı teknik göstergeler + güncel faiz/risk
+          iştahı (makro rejim) verilerinden üretilen deterministik bir özet etikettir — kişisel/local
+          kullanımınız için gösterilir, kişiye özel risk profiline dayalı bir yatırım tavsiyesi değildir
+          (bkz. Sorumluluk Reddi).</p>
           ${st.reasons.length ? '<div class="stance-list">' + st.reasons.map(r => `<div>✅ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
           ${st.counter_points.length ? '<div class="stance-list">' + st.counter_points.map(r => `<div>⚠️ ${escapeHtml(r)}</div>`).join('') + '</div>' : ''}
           ${st.related_news.length ? `

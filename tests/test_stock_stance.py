@@ -167,6 +167,62 @@ def test_high_vix_adds_counter_point_for_equities():
     assert any("risk iştahı" in cp for cp in stance.counter_points)
 
 
+def test_action_label_matches_outlook_direction_for_uptrend_instrument():
+    """Kullanıcı talebi (PLAN.md § 5.1.4): kişisel kullanım için AL/TUT/SAT rozeti.
+    Gerçek piyasa senaryolarında tam skor bileşimi (trend+RSI+MACD+golden_cross)
+    değişkendir; burada asıl garanti edilen şey outlook<->action_label eşlemesinin
+    her zaman tutarlı olmasıdır (bkz. ayrıca test_action_label_mapping_is_consistent)."""
+    engine = _make_engine()
+    with Session(engine) as session:
+        inst = _seed_instrument_with_uptrend(session, "TESTAL")
+        sig = compute_signals(session, inst)
+        stance = compute_stance(session, sig, inst.symbol, inst.name, inst.asset_class)
+
+    expected = {
+        "guclu_yukari": "AL", "yukari": "AL",
+        "notr": "TUT", "yetersiz_veri": "TUT",
+        "asagi": "SAT", "guclu_asagi": "SAT",
+    }
+    assert stance.action_label == expected[stance.outlook]
+
+
+def test_action_label_mapping_is_consistent_for_all_outlooks():
+    """_ACTION_LABELS eşlemesinin her 6 outlook değeri için doğru 3'lü etiketi
+    ürettiğini doğrudan doğrular (piyasa verisi kurgulamadan)."""
+    from app.analysis.stock_stance import _ACTION_LABELS, _ACTION_STRENGTH
+
+    assert _ACTION_LABELS["guclu_yukari"] == "AL"
+    assert _ACTION_LABELS["yukari"] == "AL"
+    assert _ACTION_LABELS["notr"] == "TUT"
+    assert _ACTION_LABELS["yetersiz_veri"] == "TUT"
+    assert _ACTION_LABELS["asagi"] == "SAT"
+    assert _ACTION_LABELS["guclu_asagi"] == "SAT"
+    assert _ACTION_STRENGTH["guclu_yukari"] == "guclu"
+    assert _ACTION_STRENGTH["guclu_asagi"] == "guclu"
+    assert _ACTION_STRENGTH.get("notr", "normal") == "normal"
+
+
+def test_action_label_tut_for_yetersiz_veri():
+    engine = _make_engine()
+    with Session(engine) as session:
+        inst = Instrument(
+            symbol="TESTYV", name="Az Veri A.Ş.", asset_class=AssetClass.BIST, currency="TRY"
+        )
+        session.add(inst)
+        session.commit()
+        session.refresh(inst)
+        # Sadece birkaç günlük veri -> yetersiz_veri
+        session.add(Price(instrument_id=inst.id, date=datetime(2026, 1, 1), close=100.0))
+        session.commit()
+
+        sig = compute_signals(session, inst)
+        stance = compute_stance(session, sig, inst.symbol, inst.name, inst.asset_class)
+
+    assert stance.outlook == "yetersiz_veri"
+    assert stance.action_label == "TUT"
+    assert stance.action_strength == "normal"
+
+
 def test_no_emir_kipi_words_in_any_reason_or_counter_point():
     """Kesin kural: hiçbir metinde 'al'/'sat' emir kipi geçmemeli (yatırım tavsiyesi
     değildir ilkesi — kelime bazlı kaba bir güvenlik kontrolü)."""

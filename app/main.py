@@ -61,7 +61,7 @@ app.include_router(stocks_router)
 app.include_router(backtest_router)
 app.include_router(alerts_router)
 
-DISCLAIMER_VERSION = "1"
+DISCLAIMER_VERSION = "2"  # v2: AL/TUT/SAT rozeti eklendi (DISCLAIMER.md § 1.1) — kullanıcı yeniden onay verir
 
 
 def _disclaimer_accepted() -> bool:

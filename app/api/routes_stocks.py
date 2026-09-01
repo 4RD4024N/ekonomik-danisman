@@ -140,6 +140,8 @@ def stock_detail(symbol: str):
             stance = {
                 "outlook": stance_obj.outlook,
                 "outlook_label": stance_obj.outlook_label,
+                "action_label": stance_obj.action_label,
+                "action_strength": stance_obj.action_strength,
                 "reasons": stance_obj.reasons,
                 "counter_points": stance_obj.counter_points,
                 "related_news": [

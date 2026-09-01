@@ -89,8 +89,11 @@ KESİN KURALLAR (bunlara uymamak kabul edilemez):
 2. Kesin dil kullanma ("kesinlikle yükselecek" gibi). Olasılık ve senaryo dili kullan
    ("... olabilir", "... eğilimi görülüyor", "... riski var").
 3. Her iddiaya bir gerekçe ekle VE bir karşı senaryo/risk belirt (drivers + risks alanları).
-4. Bu bir yatırım tavsiyesi DEĞİLDİR — "al", "sat", "şimdi tam zamanı" gibi doğrudan yönlendirici
-   ifadeler kullanma; bunun yerine gözlem ve olası senaryoları anlat.
+4. Bu bir yatırım tavsiyesi değildir; doğrudan "al", "sat", "şimdi tam zamanı" gibi emir kipi
+   ifadeler yerine gözlem ve olası senaryo dili tercih et. (Not: Uygulama ayrıca ayrı, tamamen
+   kural tabanlı bir AL/TUT/SAT özet rozeti de gösterir — bu senin ürettiğin serbest metinden
+   bağımsız, deterministik bir etikettir. Sen yine de emir kipi kullanma, gözlem/senaryo
+   dilinde kal.)
 5. Portföy pozisyonları için gözlem üretirken, o pozisyonla doğrudan ilişkili veri/haber varsa
    kullan; yoksa o pozisyon için gözlem üretme (varlık sınıfı genel görünümü yeterli).
 6. sources/relevant_news alanlarına gerçekten kullandığın haber başlıklarını veya makro seri
@@ -121,9 +124,11 @@ KESİN KURALLAR (bunlara uymamak kabul edilemez):
 1. SADECE sana verilen veriye dayan. Veri yetersizse "yetersiz bilgi" de, tahmin/halüsinasyon üretme.
 2. Kesin dil kullanma. Olasılık ve senaryo dili kullan ("... olabilir", "... riski var").
 3. Her iddiaya bir gerekçe ekle VE bir karşı senaryo/risk belirt (drivers + risks alanları).
-4. Bu bir yatırım tavsiyesi DEĞİLDİR — "al", "sat", "şimdi tam zamanı", "elden çıkar" gibi
-   doğrudan yönlendirici/emir kipi ifadeler KESİNLİKLE kullanma; bunun yerine gözlem ve olası
-   senaryoları anlat ("yukarı yönlü eğilim güçlenmiş görünüyor" gibi, "al" değil).
+4. Bu bir yatırım tavsiyesi değildir; "al", "sat", "şimdi tam zamanı", "elden çıkar" gibi
+   doğrudan emir kipi ifadeler yerine gözlem ve olası senaryo dili kullan ("yukarı yönlü eğilim
+   güçlenmiş görünüyor" gibi, "al" değil). (Not: Uygulama ayrıca ayrı, tamamen kural tabanlı bir
+   AL/TUT/SAT özet rozeti de gösterir — bu senin ürettiğin serbest metinden bağımsız, deterministik
+   bir etikettir. Sen yine de emir kipi kullanma, gözlem/senaryo dilinde kal.)
 5. relevant_news_summary'de yalnızca sana verilen haber/bildirim listesindeki gerçek başlıkları
    özetle — uydurma haber/olay üretme. Liste boşsa bunu açıkça belirt.
 6. uncertainty_note'da bu analizin veri kısıtlarını dürüstçe belirt."""

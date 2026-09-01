@@ -409,6 +409,31 @@ isteğe bağlı LLM derinleştirme):**
       VIX düşük) doğru birleştirdi, dürüst belirsizlik notu üretti, hiçbir yerde
       emir kipi kullanmadı. Toplam test: 56/56 geçiyor.
 
+### 5.1.4 AL/TUT/SAT Özet Rozeti (kullanıcı talebi — kişisel kullanım)
+
+Kullanıcı: "sadece kişisel kullanım yapacağım için alım satım emri belirtilebilir
+sorun değil." Bu, §5.1.2'de bilinçli olarak alınmış "emir kipi hiçbir yerde
+kullanılmaz" kararının kullanıcının kendi onayıyla kısmen geri alınması —
+**yalnızca serbest metin dışında, yapılandırılmış bir alan için.**
+
+- [x] `stock_stance.py`: `StockStance`'a `action_label` ("AL"/"TUT"/"SAT") ve
+      `action_strength` ("guclu"/"normal") eklendi — mevcut 6 değerli `outlook`
+      skalasının 3 değerli deterministik eşlemesi (`guclu_yukari`/`yukari` → AL,
+      `notr`/`yetersiz_veri` → TUT, `asagi`/`guclu_asagi` → SAT). **`reasons`/
+      `counter_points` serbest metni hâlâ emir kipi kullanmıyor** — rozet ayrı,
+      deterministik bir alan; mevcut "emir kipi yok" testi değişmeden geçiyor.
+- [x] `/stocks/{symbol}` sayfasında `.stance-card` header'ına büyük, renkli bir
+      `.action-badge` rozeti eklendi (AL=yeşil, SAT=kırmızı, TUT=nötr gri; güçlü
+      sinyal için daha koyu/belirgin varyant).
+- [x] `DISCLAIMER.md` v2'ye çıkarıldı (§1.1 eklendi): rozetin yalnızca tek
+      kullanıcı/local/üçüncü kişiye sunulmaksızın gösterildiği, genel "yatırım
+      danışmanlığı teşkil etmez" hükmünü değiştirmediği netleştirildi.
+      `app/main.py::DISCLAIMER_VERSION` `"1"` → `"2"` — kullanıcı yeniden onay verir.
+- [x] LLM sistem prompt'ları (`SYNTHESIS_SYSTEM_PROMPT`, `STOCK_SYNTHESIS_SYSTEM_PROMPT`)
+      **değiştirilmedi, sadece bilgilendirici bir not eklendi**: LLM hâlâ emir kipi
+      kullanmıyor (halüsinasyon riski nedeniyle serbest metin için bu ilke korunuyor),
+      yalnızca artık ayrı bir deterministik rozetin var olduğunu biliyor.
+
 ### 5.2 Faz 2 — LLM Sentez
 - [x] Olay çıkarma katmanı: haber → varlık sınıfı / olay tipi / önem / yön sınıflaması
       (Haiku 4.5) — `app/analysis/event_extraction.py`. Bir çalıştırmada en fazla 60

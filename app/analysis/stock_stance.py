@@ -1,7 +1,14 @@
 """Tek bir hisse için deterministik "teknik + makro + haber görünümü" — PLAN.md
-ilkesine bağlı kalarak: kesin al/sat komutu YOK, yalnızca gözlem + gerekçe + karşı
-senaryo (§ 4.3 Katman 3 prompt kurallarıyla aynı ilke, burada kural tabanlı/LLM'siz
-uygulanıyor).
+ilkesine bağlı kalarak: serbest metin (reasons/counter_points) içinde kesin al/sat
+komutu YOK, yalnızca gözlem + gerekçe + karşı senaryo (§ 4.3 Katman 3 prompt
+kurallarıyla aynı ilke, burada kural tabanlı/LLM'siz uygulanıyor).
+
+PLAN.md § 5.1.4: Kullanıcının kendi tek-kullanıcı/local kullanım kararıyla, ayrı bir
+YAPILANDIRILMIŞ alan olarak (`action_label`) büyük bir AL/TUT/SAT özet rozeti de
+üretiliyor — 6 değerli `outlook` skalasının 3 değerli bir eşlemesi, DISCLAIMER.md'de
+belirtilen "yalnızca tek kullanıcı, localde, üçüncü kişiye sunulmaksızın" istisnası
+kapsamında. Bu rozet serbest metinden bağımsız ve deterministik; `reasons`/
+`counter_points` metinleri hâlâ emir kipi kullanmaz.
 
 Üç bileşen birleştirilir:
   1. Teknik sinyaller (RSI, MACD, trend, golden cross) — indicators.py
@@ -44,6 +51,8 @@ class StockStance:
     symbol: str
     outlook: str  # "guclu_yukari" | "yukari" | "notr" | "asagi" | "guclu_asagi" | "yetersiz_veri"
     outlook_label: str
+    action_label: str = "TUT"  # "AL" | "TUT" | "SAT" — outlook'un 3 değerli özet rozeti
+    action_strength: str = "normal"  # "guclu" | "normal"
     reasons: list[str] = field(default_factory=list)
     counter_points: list[str] = field(default_factory=list)
     related_news: list[RelatedNewsItem] = field(default_factory=list)
@@ -57,6 +66,18 @@ _OUTLOOK_LABELS = {
     "guclu_asagi": "Güçlü aşağı eğilim",
     "yetersiz_veri": "Yetersiz veri",
 }
+
+# outlook -> AL/TUT/SAT özet rozeti (PLAN.md § 5.1.4). "guclu_*" varyantları için
+# action_strength="guclu" — UI'da daha belirgin bir görsel vurgu için kullanılır.
+_ACTION_LABELS = {
+    "guclu_yukari": "AL",
+    "yukari": "AL",
+    "notr": "TUT",
+    "yetersiz_veri": "TUT",
+    "asagi": "SAT",
+    "guclu_asagi": "SAT",
+}
+_ACTION_STRENGTH = {"guclu_yukari": "guclu", "guclu_asagi": "guclu"}
 
 
 def _find_related_news(session: Session, symbol: str, company_name: str, limit: int = RELATED_NEWS_LIMIT) -> list[RelatedNewsItem]:
@@ -135,9 +156,11 @@ def _apply_macro_context(regime: MacroRegime, asset_class: str, reasons: list[st
 
 def compute_stance(session: Session, sig: TechnicalSignals, symbol: str, company_name: str, asset_class: str = AssetClass.BIST) -> StockStance:
     """RSI + trend + MACD + makro rejim kombinasyonundan kural tabanlı bir görünüm
-    skoru üretir; ilgili haberleri de ekler. Skor yalnızca YÖN VE GÜÇ göstergesidir,
-    bir emir değildir — metinde de emir kipi ("al", "sat") hiçbir zaman kullanılmaz,
-    yalnızca "eğilim/risk/gözlem" dili."""
+    skoru üretir; ilgili haberleri de ekler. `reasons`/`counter_points` serbest
+    metninde emir kipi ("al", "sat") hiçbir zaman kullanılmaz, yalnızca "eğilim/
+    risk/gözlem" dili — ayrı ve yapılandırılmış `action_label` alanı ise (PLAN.md
+    § 5.1.4) kullanıcının kendi tek-kullanıcı/local kararıyla üretilen AL/TUT/SAT
+    özet rozetidir, bu metinlerden bağımsızdır."""
     related_news = _find_related_news(session, symbol, company_name)
 
     if sig.trend == "yetersiz_veri" or sig.last_close is None:
@@ -145,6 +168,8 @@ def compute_stance(session: Session, sig: TechnicalSignals, symbol: str, company
             symbol=sig.symbol,
             outlook="yetersiz_veri",
             outlook_label=_OUTLOOK_LABELS["yetersiz_veri"],
+            action_label=_ACTION_LABELS["yetersiz_veri"],
+            action_strength=_ACTION_STRENGTH.get("yetersiz_veri", "normal"),
             reasons=["Yeterli fiyat geçmişi yok — en az birkaç haftalık veri gerekir."],
             related_news=related_news,
         )
@@ -213,6 +238,8 @@ def compute_stance(session: Session, sig: TechnicalSignals, symbol: str, company
         symbol=sig.symbol,
         outlook=outlook,
         outlook_label=_OUTLOOK_LABELS[outlook],
+        action_label=_ACTION_LABELS[outlook],
+        action_strength=_ACTION_STRENGTH.get(outlook, "normal"),
         reasons=reasons,
         counter_points=counter_points,
         related_news=related_news,

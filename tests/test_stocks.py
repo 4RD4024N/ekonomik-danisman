@@ -116,3 +116,5 @@ def test_stock_detail_uses_existing_instrument_signals():
     assert body["name"] == "Garanti BBVA"
     assert body["signals"] is not None
     assert body["signals"]["trend"] == "yetersiz_veri"  # fiyat verisi yok
+    # PLAN.md § 5.1.4 — AL/TUT/SAT rozeti: fiyat verisi yoksa TUT
+    assert body["stance"]["action_label"] == "TUT"

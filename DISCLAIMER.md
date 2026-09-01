@@ -1,13 +1,13 @@
 # Yasal Uyarı / Sorumluluk Reddi
 
-**Sürüm:** 1 · **Yürürlük tarihi:** 2026-08-31
+**Sürüm:** 2 · **Yürürlük tarihi:** 2026-09-01
 
 ## 1. Yatırım tavsiyesi değildir
 
 Bu yazılım ("Uygulama") tarafından üretilen tüm içerikler — piyasa analizleri,
-teknik göstergeler, sinyaller, haber özetleri, "değerlendirme", "görünüm", "tavsiye"
-veya benzeri başlıklar altında sunulan metinler dahil olmak üzere — **yalnızca genel
-bilgilendirme ve kişisel araştırma amaçlıdır.**
+teknik göstergeler, sinyaller, haber özetleri, "değerlendirme", "görünüm", "tavsiye",
+**"AL/TUT/SAT" özet rozetleri** veya benzeri başlıklar altında sunulan metinler dahil
+olmak üzere — **yalnızca genel bilgilendirme ve kişisel araştırma amaçlıdır.**
 
 Bu içerikler:
 
@@ -22,6 +22,19 @@ Bu içerikler:
 Yatırım danışmanlığı; yalnızca SPK tarafından yetkilendirilmiş kuruluşlar tarafından,
 müşteri ile imzalanan yazılı sözleşme çerçevesinde ve müşterinin risk-getiri tercihleri
 esas alınarak verilebilir.
+
+### 1.1 AL/TUT/SAT rozetleri hakkında ek açıklama
+
+Uygulama, kullanıcının kendi kişisel/yerel kullanımı için hisse/fon detay sayfalarında
+büyük, görsel olarak belirgin **AL/TUT/SAT** etiketleri de üretebilir. Bu etiketler:
+
+- yalnızca **tek kullanıcı** tarafından, **yerel ortamda**, üçüncü kişilere
+  sunulmaksızın görüntülenmek üzere tasarlanmıştır;
+- kural tabanlı teknik göstergelerin (RSI, MACD, trend) ve güncel makro rejimin
+  (faiz yönü, risk iştahı) **deterministik bir özetinden** ibarettir — kişiye özel
+  bir risk profiline, mali duruma veya yatırım hedefine dayanmaz;
+- yukarıdaki §1'de belirtilen "yatırım danışmanlığı teşkil etmez" hükmünü hiçbir
+  şekilde değiştirmez veya zayıflatmaz.
 
 ## 2. Garanti ve sorumluluk reddi
 
