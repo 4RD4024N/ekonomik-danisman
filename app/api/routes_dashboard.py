@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+
 import structlog
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select
 
 from app.analysis.alert_rules import run_alert_checks
@@ -16,27 +19,70 @@ log = structlog.get_logger()
 router = APIRouter()
 
 
+def _serialize_results(results):
+    return {
+        k: {"ok": v.ok, "fetched": v.points_fetched, "source": v.source, "error": v.error}
+        for k, v in results.items()
+    }
+
+
 @router.post("/api/ingest/run")
 def run_ingest():
     """Manuel 'Şimdi Analiz Et' öncesi/panelinden tetiklenen veri çekme.
     Tüm aktif enstrümanların fiyatlarını ve çekirdek makro serileri günceller.
     Bir kaynak başarısız olsa bile diğerleri işlenir; sonuç özeti döner.
-    """
+
+    Not: F5'siz canlı güncelleme isteyen dashboard.html artık bunun yerine
+    /api/ingest/stream (SSE) kullanıyor; bu endpoint geriye uyumluluk için
+    korunuyor (bkz. PLAN.md § 5.3.2)."""
     with Session(engine) as session:
         price_results = ingest_all_prices(session)
         macro_results = ingest_all_macro(session)
         news_results = ingest_all_news(session)
         alert_results = run_alert_checks(session)
 
-    def _serialize(results):
-        return {k: {"ok": v.ok, "fetched": v.points_fetched, "source": v.source, "error": v.error} for k, v in results.items()}
-
     return {
-        "prices": _serialize(price_results),
-        "macro": _serialize(macro_results),
-        "news": _serialize(news_results),
+        "prices": _serialize_results(price_results),
+        "macro": _serialize_results(macro_results),
+        "news": _serialize_results(news_results),
         "alerts_created": sum(alert_results.values()),
     }
+
+
+def _sse_event(stage: str, payload: dict) -> str:
+    return f"data: {json.dumps({'stage': stage, **payload}, ensure_ascii=False)}\n\n"
+
+
+@router.get("/api/ingest/stream")
+def ingest_stream():
+    """SSE (Server-Sent Events) ile canlı veri çekme — kullanıcı talebi: "veri çek
+    butonuna tıklanınca f5 e basmasam bile veri çekildikçe ilgili yerler dolmalı"
+    (PLAN.md § 5.3.2). /api/ingest/run ile aynı işi yapar (fiyat -> makro -> haber
+    -> uyarı, sırayla, tek Session içinde) ama her aşama bitince ayrı bir SSE
+    event'i yollar — böylece dashboard.html F5 gerekmeden her bölümü aşama aşama
+    güncelleyebilir. EventSource yalnızca GET destekler, bu yüzden POST değil GET."""
+
+    def gen():
+        with Session(engine) as session:
+            price_results = ingest_all_prices(session)
+            yield _sse_event("prices", {"result": _serialize_results(price_results)})
+
+            macro_results = ingest_all_macro(session)
+            yield _sse_event("macro", {"result": _serialize_results(macro_results)})
+
+            news_results = ingest_all_news(session)
+            yield _sse_event("news", {"result": _serialize_results(news_results)})
+
+            alert_results = run_alert_checks(session)
+            yield _sse_event("alerts", {"created": sum(alert_results.values())})
+
+        yield _sse_event("done", {})
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/api/dashboard/market-summary")

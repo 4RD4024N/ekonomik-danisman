@@ -577,6 +577,32 @@ Yedi sayfa boyunca birikmiş tutarsızlıklar giderildi:
 - Canlı doğrulama: tüm 9 sayfa 200 dönüyor, CSS geçerli (parantez dengeli), sıfır
   inline style kaldı, backend testleri (65/65) UI değişikliğinden etkilenmedi.
 
+### 5.3.2 SSE ile Canlı Veri Güncelleme (kullanıcı talebi: "veri çek butonuna
+tıklanınca f5 e basmasam bile veri çekildikçe ilgili yerler dolmalı")
+
+Önceki durum: `POST /api/ingest/run` senkron çalışıyordu — dashboard.html tek bir
+isteğin bitmesini bekleyip sonra 4 ayrı `GET` çağırıyordu, kullanıcı ilerlemeyi
+görmüyordu.
+
+- [x] `app/api/routes_dashboard.py`: yeni `GET /api/ingest/stream` — generator +
+      `StreamingResponse(media_type="text/event-stream")`. Fiyat → makro → haber →
+      uyarı sırasıyla aynı iş akışını çalıştırır (`/api/ingest/run` ile aynı), ama
+      her aşama bitince ayrı bir SSE event'i (`data: {"stage": ..., ...}\n\n`)
+      yollar. `POST /api/ingest/run` **kaldırılmadı** — geriye uyumluluk için
+      korunuyor, dashboard.html artık onun yerine SSE kullanıyor.
+- [x] `app/templates/dashboard.html`: `runIngest()` artık `EventSource` açıyor,
+      her `onmessage`'da gelen aşamaya göre ilgili DOM bölümünü (piyasa/makro/
+      haber/uyarı kartları) hemen tazeliyor — kullanıcı F5'e basmadan veri
+      çekildikçe ekranın doldurulduğunu görüyor.
+- [x] 3 yeni test (`test_ingest_stream.py`): SSE event sırasının doğruluğu
+      (`prices → macro → news → alerts → done`), tüm kaynaklar başarısız olsa
+      bile akışın tamamlanması, `/api/ingest/run`'ın geriye uyumlu çalışmaya
+      devam ettiği — ingest fonksiyonları mock'lanarak (gerçek ağ çağrısı yok).
+- [x] Canlı doğrulama: gerçek veri çekimiyle SSE akışı `curl -N` ile izlendi —
+      5 event doğru sırada geldi (piyasa 11/11, makro 8/8, haber 15/16, 1 yeni
+      uyarı, done), `Content-Type: text/event-stream` doğrulandı, `/api/ingest/run`
+      geriye uyumlu çalışmaya devam ettiği doğrulandı.
+
 ### 5.4 Fonksiyonel Olmayan Gereksinimler
 - **Gizlilik:** Tüm portföy/veri localde SQLite'ta. Dışarı sadece: veri sağlayıcı API çağrıları
   (portföy içeriği gönderilmez) ve LLM sentez çağrısı (portföy özeti gönderilir — kullanıcı

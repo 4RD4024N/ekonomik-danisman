@@ -262,26 +262,57 @@ async function markAllAlertsRead() {
   } catch (e) { /* sessiz geç */ }
 }
 
-async function runIngest() {
+const INGEST_STAGE_LABELS = {prices: 'piyasa', macro: 'makro', news: 'haber', alerts: 'uyarılar'};
+
+function summarizeIngestResult(obj) {
+  const ok = Object.values(obj).filter(x => x.ok).length;
+  return `${ok}/${Object.keys(obj).length}`;
+}
+
+// Kullanıcı talebi: "veri çek butonuna tıklanınca f5 e basmasam bile veri
+// çekildikçe ilgili yerler dolmalı" — SSE ile her aşama bitince ilgili kart
+// bölümü hemen tazelenir, tek bir istek bitene kadar beklemek yerine.
+function runIngest() {
   const btn = document.getElementById('ingest-btn');
   const status = document.getElementById('ingest-status');
   btn.disabled = true;
-  status.textContent = 'Veri çekiliyor… (birkaç kaynak, biraz sürebilir)';
-  try {
-    const res = await fetch('/api/ingest/run', { method: 'POST' });
-    const data = await res.json();
-    const summarize = (obj) => {
-      const ok = Object.values(obj).filter(x => x.ok).length;
-      return `${ok}/${Object.keys(obj).length}`;
-    };
-    const alertsNote = data.alerts_created > 0 ? ` · ${data.alerts_created} yeni uyarı` : '';
-    status.textContent = `Tamamlandı: piyasa ${summarize(data.prices)}, makro ${summarize(data.macro)}, haber ${summarize(data.news)} kaynak başarılı.${alertsNote}`;
-    await Promise.all([loadMarketSummary(), loadMacroSummary(), loadNews(), loadAlerts()]);
-  } catch (e) {
-    status.textContent = 'Veri çekme sırasında hata oluştu.';
-  } finally {
+  status.textContent = 'Veri çekiliyor…';
+
+  const completed = [];
+  const es = new EventSource('/api/ingest/stream');
+
+  es.onmessage = async (ev) => {
+    const data = JSON.parse(ev.data);
+
+    if (data.stage === 'done') {
+      es.close();
+      btn.disabled = false;
+      status.textContent = completed.length ? `Tamamlandı: ${completed.join(', ')}.` : 'Tamamlandı.';
+      return;
+    }
+
+    if (data.stage === 'prices') {
+      completed.push(`piyasa ${summarizeIngestResult(data.result)}`);
+      await loadMarketSummary();
+    } else if (data.stage === 'macro') {
+      completed.push(`makro ${summarizeIngestResult(data.result)}`);
+      await loadMacroSummary();
+    } else if (data.stage === 'news') {
+      completed.push(`haber ${summarizeIngestResult(data.result)}`);
+      await loadNews();
+    } else if (data.stage === 'alerts') {
+      if (data.created > 0) completed.push(`${data.created} yeni uyarı`);
+      await loadAlerts();
+    }
+
+    status.textContent = `Güncelleniyor… (${INGEST_STAGE_LABELS[data.stage] || data.stage} tamamlandı)`;
+  };
+
+  es.onerror = () => {
+    es.close();
     btn.disabled = false;
-  }
+    status.textContent = 'Veri çekme sırasında bağlantı hatası oluştu.';
+  };
 }
 
 loadMarketSummary();
