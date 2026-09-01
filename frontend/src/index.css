@@ -2,28 +2,61 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Koyu, tek temalı — eski style.css paletinin HSL karşılıkları */
-:root,
+/* =========================================================================
+   Tema — açık (varsayılan :root) + koyu (.dark). HSL kanalları; tailwind.config
+   bunları hsl(var(--x)) ile tüketir. Renk rolleri iki temada tutarlı.
+   ========================================================================= */
+:root {
+  --background: 210 20% 98%;
+  --foreground: 222 30% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 30% 12%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 30% 12%;
+  --primary: 221 83% 53%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 214 25% 94%;
+  --secondary-foreground: 222 25% 20%;
+  --muted: 214 22% 95%;
+  --muted-foreground: 220 12% 42%;
+  --accent: 221 80% 94%;
+  --accent-foreground: 221 60% 30%;
+  --border: 220 16% 88%;
+  --input: 220 16% 86%;
+  --ring: 221 83% 53%;
+  --radius: 0.7rem;
+
+  --pos: 142 55% 40%;
+  --neg: 0 72% 51%;
+  --warn: 33 90% 45%;
+
+  --shadow-color: 222 30% 20%;
+}
+
 .dark {
-  --background: 222 18% 8%;
-  --foreground: 210 17% 90%;
-  --card: 222 16% 11%;
-  --card-foreground: 210 17% 90%;
-  --primary: 217 91% 66%;
-  --primary-foreground: 222 30% 10%;
-  --secondary: 222 14% 18%;
-  --secondary-foreground: 210 17% 90%;
-  --muted: 222 14% 16%;
-  --muted-foreground: 215 12% 60%;
-  --accent: 217 60% 22%;
-  --accent-foreground: 210 17% 92%;
-  --border: 222 12% 22%;
-  --input: 222 12% 20%;
-  --ring: 217 91% 66%;
-  --radius: 0.6rem;
-  --pos: 122 39% 55%;
-  --neg: 0 79% 63%;
-  --warn: 45 90% 62%;
+  --background: 222 24% 7%;
+  --foreground: 210 16% 92%;
+  --card: 222 20% 10.5%;
+  --card-foreground: 210 16% 92%;
+  --popover: 222 22% 9%;
+  --popover-foreground: 210 16% 92%;
+  --primary: 217 92% 62%;
+  --primary-foreground: 222 40% 8%;
+  --secondary: 222 16% 17%;
+  --secondary-foreground: 210 16% 90%;
+  --muted: 222 15% 15%;
+  --muted-foreground: 215 14% 62%;
+  --accent: 217 45% 20%;
+  --accent-foreground: 210 20% 92%;
+  --border: 222 14% 20%;
+  --input: 222 14% 22%;
+  --ring: 217 92% 62%;
+
+  --pos: 142 45% 55%;
+  --neg: 0 78% 65%;
+  --warn: 40 90% 62%;
+
+  --shadow-color: 0 0% 0%;
 }
 
 * {
@@ -36,15 +69,103 @@ body,
   height: 100%;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   background: hsl(var(--background));
   color: hsl(var(--foreground));
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter var", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   font-size: 14px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 a {
   color: inherit;
+}
+
+::selection {
+  background: hsl(var(--primary) / 0.25);
+}
+
+/* İnce, tema-uyumlu kaydırma çubuğu */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--border)) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 6px;
+  border: 2px solid hsl(var(--background));
+}
+
+/* Sayısal sütunlarda hizalı rakamlar */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer utilities {
+  .card-shadow {
+    box-shadow:
+      0 1px 2px -1px hsl(var(--shadow-color) / 0.12),
+      0 2px 8px -2px hsl(var(--shadow-color) / 0.08);
+  }
+  .card-shadow-lg {
+    box-shadow:
+      0 4px 12px -2px hsl(var(--shadow-color) / 0.16),
+      0 8px 32px -8px hsl(var(--shadow-color) / 0.12);
+  }
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: hsl(var(--muted));
+  border-radius: var(--radius);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    hsl(var(--foreground) / 0.06),
+    transparent
+  );
+  animation: shimmer 1.5s infinite;
 }

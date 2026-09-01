@@ -25,17 +25,20 @@ export function DisclaimerPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="text-2xl font-semibold mb-4">Yasal Uyarı / Sorumluluk Reddi</h1>
+    <div className="mx-auto min-h-full max-w-3xl px-4 py-12">
+      <div className="mb-6 flex items-center gap-3">
+        <span className="grid h-9 w-9 place-items-center rounded-xl bg-warn/15 text-lg">⚠️</span>
+        <h1 className="text-2xl font-bold tracking-tight">Yasal Uyarı / Sorumluluk Reddi</h1>
+      </div>
       <Card>
-        <CardContent className="pt-4">
-          <pre className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground max-h-[60vh] overflow-y-auto">
+        <CardContent className="pt-5">
+          <pre className="max-h-[58vh] overflow-y-auto whitespace-pre-wrap font-sans text-sm leading-relaxed text-muted-foreground">
             {full.isLoading ? "Yükleniyor…" : full.data}
           </pre>
         </CardContent>
       </Card>
       <div className="mt-6 flex justify-end">
-        <Button onClick={accept} disabled={submitting}>
+        <Button size="lg" onClick={accept} disabled={submitting}>
           {submitting ? "Kaydediliyor…" : "Okudum, kabul ediyorum"}
         </Button>
       </div>

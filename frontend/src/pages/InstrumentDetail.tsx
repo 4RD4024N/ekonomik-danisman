@@ -2,7 +2,16 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api, type ApiError } from "@/lib/api";
-import { PageHeader, HeroNotice, LoadingBlock, ErrorBlock, SectionTitle, ActionBadge } from "@/components/common";
+import { ArrowLeft, Sparkles } from "lucide-react";
+import {
+  PageHeader,
+  HeroNotice,
+  LoadingBlock,
+  ErrorBlock,
+  SectionTitle,
+  ActionBadge,
+  StatCard,
+} from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -52,15 +61,16 @@ export function InstrumentDetail({ kind }: { kind: "stocks" | "funds" }) {
   return (
     <div>
       <PageHeader title={d ? `${d.symbol} — ${d.name}` : symbol}>
-        <Link
-          to={kind === "stocks" ? "/stocks" : "/funds"}
-          className="text-sm text-muted-foreground hover:underline"
-        >
-          ← {kind === "stocks" ? "Hisselere" : "Fonlara"} dön
-        </Link>
+        <Button asChild variant="ghost" size="sm">
+          <Link to={kind === "stocks" ? "/stocks" : "/funds"}>
+            <ArrowLeft className="h-4 w-4" />
+            {kind === "stocks" ? "Hisseler" : "Fonlar"}
+          </Link>
+        </Button>
       </PageHeader>
       <HeroNotice>
-        <strong>Yatırım tavsiyesi değildir.</strong> Aşağıdaki veriler bilgilendirme amaçlıdır.
+        <strong className="font-semibold">Yatırım tavsiyesi değildir.</strong> Aşağıdaki veriler
+        bilgilendirme amaçlıdır.
       </HeroNotice>
 
       {detail.isLoading ? (
@@ -85,8 +95,9 @@ export function InstrumentDetail({ kind }: { kind: "stocks" | "funds" }) {
                     </CardTitle>
                   </div>
                   {kind === "stocks" && (
-                    <Button size="sm" onClick={() => ai.mutate()} disabled={ai.isPending}>
-                      🤖 {ai.isPending ? "Analiz ediliyor…" : "İncele (AI)"}
+                    <Button size="sm" variant="outline" onClick={() => ai.mutate()} disabled={ai.isPending}>
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {ai.isPending ? "Analiz ediliyor…" : "AI ile İncele"}
                     </Button>
                   )}
                 </div>
@@ -167,19 +178,19 @@ export function InstrumentDetail({ kind }: { kind: "stocks" | "funds" }) {
 
           {d.signals && d.signals.last_close != null && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <MiniCard title="Son Kapanış" value={fmtNum(d.signals.last_close, 4)} sub="TRY" />
-              <MiniCard
-                title="Trend"
-                value={TREND[d.signals.trend] ?? d.signals.trend}
+              <StatCard label="Son Kapanış" value={fmtNum(d.signals.last_close, 4)} sub="TRY" />
+              <StatCard
+                label="Trend"
+                value={<span className="text-lg">{TREND[d.signals.trend] ?? d.signals.trend}</span>}
                 sub={`MA50 ${fmtNum(d.signals.ma50, 2)} · MA200 ${fmtNum(d.signals.ma200, 2)}`}
               />
-              <MiniCard
-                title="RSI(14)"
+              <StatCard
+                label="RSI(14)"
                 value={d.signals.rsi14 != null ? d.signals.rsi14.toFixed(1) : "—"}
                 sub={RSI[d.signals.rsi_signal] ?? ""}
               />
-              <MiniCard
-                title="Volatilite (ATR%)"
+              <StatCard
+                label="Volatilite (ATR%)"
                 value={d.signals.atr_pct != null ? `%${d.signals.atr_pct.toFixed(2)}` : "—"}
               />
             </div>
@@ -200,19 +211,23 @@ export function InstrumentDetail({ kind }: { kind: "stocks" | "funds" }) {
             <div>
               <SectionTitle>Temel Veriler</SectionTitle>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <MiniCard
-                  title="Piyasa Değeri"
+                <StatCard
+                  label="Piyasa Değeri"
                   value={
                     d.fundamentals.market_cap
-                      ? `${fmtNum(d.fundamentals.market_cap / 1e9, 1)} Milyar TRY`
+                      ? `${fmtNum(d.fundamentals.market_cap / 1e9, 1)} Mr₺`
                       : "—"
                   }
                 />
-                <MiniCard title="F/K" value={fmtNum(d.fundamentals.pe_ratio)} />
-                <MiniCard title="P/B" value={fmtNum(d.fundamentals.pb_ratio)} />
-                <MiniCard
-                  title="52 Hafta Aralığı"
-                  value={`${fmtNum(d.fundamentals.year_low)} — ${fmtNum(d.fundamentals.year_high)}`}
+                <StatCard label="F/K" value={fmtNum(d.fundamentals.pe_ratio)} />
+                <StatCard label="P/B" value={fmtNum(d.fundamentals.pb_ratio)} />
+                <StatCard
+                  label="52 Hafta Aralığı"
+                  value={
+                    <span className="text-lg">
+                      {fmtNum(d.fundamentals.year_low)} — {fmtNum(d.fundamentals.year_high)}
+                    </span>
+                  }
                 />
               </div>
             </div>
@@ -242,16 +257,6 @@ export function InstrumentDetail({ kind }: { kind: "stocks" | "funds" }) {
         </div>
       ) : null}
     </div>
-  );
-}
-
-function MiniCard({ title, value, sub }: { title: string; value: React.ReactNode; sub?: string }) {
-  return (
-    <Card className="p-3">
-      <div className="text-sm text-muted-foreground">{title}</div>
-      <div className="text-lg font-semibold mt-1">{value}</div>
-      {sub && <div className="text-xs text-muted-foreground mt-0.5">{sub}</div>}
-    </Card>
   );
 }
 

@@ -1,18 +1,6 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from "recharts";
 import { fmtMoney } from "@/lib/utils";
-
-const COLORS = [
-  "#4f8cff",
-  "#4caf50",
-  "#f0c674",
-  "#e07a5f",
-  "#9b5de5",
-  "#00bbf9",
-  "#ff8fab",
-  "#43aa8b",
-  "#c77dff",
-  "#f9c74f",
-];
+import { useChartTheme } from "@/lib/chart-theme";
 
 export interface Slice {
   name: string;
@@ -23,14 +11,16 @@ export function DonutChart({
   data,
   height = 240,
   showLegend = true,
-  centerColorFrom = 0,
+  colorOffset = 0,
 }: {
   data: Slice[];
   height?: number;
   showLegend?: boolean;
-  centerColorFrom?: number;
+  colorOffset?: number;
 }) {
+  const t = useChartTheme();
   const total = data.reduce((a, d) => a + d.value, 0);
+
   return (
     <ResponsiveContainer width="100%" height={height}>
       <PieChart>
@@ -38,38 +28,42 @@ export function DonutChart({
           data={data}
           dataKey="value"
           nameKey="name"
-          innerRadius="55%"
-          outerRadius="80%"
-          paddingAngle={1}
+          innerRadius="58%"
+          outerRadius="82%"
+          paddingAngle={data.length > 1 ? 2 : 0}
           stroke="none"
+          animationDuration={500}
         >
-          {data.map((_, i) => (
+          {data.map((d, i) => (
             <Cell
               key={i}
               fill={
-                data[i].name === "Portföyün geri kalanı"
-                  ? "rgba(255,255,255,0.12)"
-                  : COLORS[(i + centerColorFrom) % COLORS.length]
+                d.name === "Portföyün geri kalanı"
+                  ? "hsl(var(--muted-foreground) / 0.18)"
+                  : t.categorical[(i + colorOffset) % t.categorical.length]
               }
             />
           ))}
         </Pie>
         <Tooltip
           contentStyle={{
-            background: "hsl(222 16% 11%)",
-            border: "1px solid hsl(222 12% 22%)",
-            borderRadius: 8,
+            background: t.tooltipBg,
+            border: `1px solid ${t.tooltipBorder}`,
+            borderRadius: 10,
             fontSize: 12,
+            boxShadow: "0 8px 24px -8px rgba(0,0,0,0.3)",
           }}
-          formatter={(value: number) => {
+          formatter={(value: number, name: string) => {
             const pct = total ? ((value / total) * 100).toFixed(1) : "0";
-            return [`${fmtMoney(value, "TRY")} (${pct}%)`, ""];
+            return [`${fmtMoney(value, "TRY")} · ${pct}%`, name];
           }}
         />
         {showLegend && (
           <Legend
             verticalAlign="bottom"
-            wrapperStyle={{ fontSize: 11, color: "hsl(210 17% 90%)" }}
+            iconType="circle"
+            iconSize={8}
+            wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
           />
         )}
       </PieChart>

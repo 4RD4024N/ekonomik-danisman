@@ -1,71 +1,85 @@
 import { Link } from "react-router-dom";
+import { ChevronRight, Lightbulb } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { ActionBadge, LoadingBlock, ErrorBlock, SectionTitle } from "@/components/common";
 import { usePortfolioAdvice } from "@/lib/queries";
 import { fmtMoney, fmtQty, fmtPct, cn } from "@/lib/utils";
 import type { BuyCandidate, HoldingAdvice } from "@/lib/types";
 
-const ICON: Record<string, string> = { AL: "🟢", TUT: "🟡", SAT: "🔴" };
-
 function AdviceCard({ x, candidate }: { x: HoldingAdvice | BuyCandidate; candidate?: boolean }) {
-  const borderCls =
+  const accent =
     x.action_label === "AL"
       ? "border-l-pos"
       : x.action_label === "SAT"
         ? "border-l-neg"
         : "border-l-muted-foreground/40";
 
-  const priceLine = candidate
+  const meta = candidate
     ? "last_price" in x && x.last_price != null
-      ? `Son fiyat: ${fmtMoney(x.last_price, "TRY")}`
+      ? `Son fiyat ${fmtMoney(x.last_price, "TRY")}`
       : ""
     : `${fmtQty((x as HoldingAdvice).quantity)} adet · ort. ${fmtMoney((x as HoldingAdvice).avg_cost, "TRY")}` +
-      ((x as HoldingAdvice).pnl_pct != null ? ` · ${fmtPct((x as HoldingAdvice).pnl_pct)}` : "");
+      ((x as HoldingAdvice).pnl_pct != null
+        ? ` · ${fmtPct((x as HoldingAdvice).pnl_pct)}`
+        : "");
 
   return (
-    <Card className={cn("border-l-[3px] p-3", borderCls)}>
-      <div className="flex items-start gap-2 mb-2">
-        <ActionBadge action={x.action_label} strong={x.action_strength === "guclu"} size="sm" />
-        <div className="flex flex-col gap-0.5 min-w-0">
-          <div className="font-semibold truncate">
+    <Card interactive className={cn("border-l-[3px] p-4", accent)}>
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate font-semibold">
             {x.symbol ? (
-              <Link to={`/stocks/${x.symbol}`} className="hover:underline">
+              <Link
+                to={`/stocks/${x.symbol}`}
+                className="inline-flex items-center gap-0.5 hover:text-primary hover:underline"
+              >
                 {x.label}
+                <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             ) : (
               x.label
             )}
           </div>
-          <div className="text-xs text-muted-foreground italic">{x.outlook_label}</div>
+          <div className="text-2xs italic text-muted-foreground">{x.outlook_label}</div>
         </div>
+        <ActionBadge action={x.action_label} strong={x.action_strength === "guclu"} size="sm" />
       </div>
 
-      <p className="text-sm leading-relaxed my-2">
-        {ICON[x.action_label]} {x.headline}
-      </p>
-      {priceLine && <div className="text-xs text-muted-foreground mb-2">{priceLine}</div>}
+      <p className="my-2 text-sm leading-relaxed">{x.headline}</p>
+      {meta && <div className="mb-2 text-2xs text-muted-foreground tabular-nums">{meta}</div>}
 
       {x.reasons.length > 0 && (
-        <ul className="text-xs text-muted-foreground space-y-0.5 pl-1">
+        <ul className="space-y-1 text-2xs text-muted-foreground">
           {x.reasons.map((r, i) => (
-            <li key={i}>✅ {r}</li>
+            <li key={i} className="flex gap-1.5">
+              <span className="text-pos">✓</span>
+              {r}
+            </li>
           ))}
         </ul>
       )}
       {x.counter_points.length > 0 && (
-        <ul className="text-xs text-muted-foreground space-y-0.5 pl-1 mt-1">
+        <ul className="mt-1 space-y-1 text-2xs text-muted-foreground">
           {x.counter_points.map((r, i) => (
-            <li key={i}>⚠️ {r}</li>
+            <li key={i} className="flex gap-1.5">
+              <span className="text-neg">!</span>
+              {r}
+            </li>
           ))}
         </ul>
       )}
       {"related_news" in x && x.related_news.length > 0 && (
-        <div className="text-xs text-muted-foreground mt-2">
+        <div className="mt-2 text-2xs text-muted-foreground">
           📰{" "}
           {x.related_news.map((n, i) => (
             <span key={i}>
               {i > 0 && " · "}
-              <a href={n.url} target="_blank" rel="noopener noreferrer" className="underline">
+              <a
+                href={n.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-primary"
+              >
                 {n.title}
               </a>
             </span>
@@ -73,7 +87,7 @@ function AdviceCard({ x, candidate }: { x: HoldingAdvice | BuyCandidate; candida
         </div>
       )}
       {"note" in x && x.note && (
-        <div className="text-xs text-muted-foreground italic mt-2">{x.note}</div>
+        <div className="mt-2 text-2xs italic text-muted-foreground">{x.note}</div>
       )}
     </Card>
   );
@@ -85,7 +99,6 @@ export function ActionPlan() {
   return (
     <div>
       <SectionTitle>📋 Aksiyon Planı — Hangi Hisse İçin Ne Yapmalı?</SectionTitle>
-
       {advice.isLoading ? (
         <LoadingBlock />
       ) : advice.isError ? (
@@ -98,21 +111,24 @@ export function ActionPlan() {
 }
 
 function AdviceBody({ data }: { data: NonNullable<ReturnType<typeof usePortfolioAdvice>["data"]> }) {
-  const buyRated = data.buy_candidates.filter((c) => c.action_label === "AL");
-  const other = data.buy_candidates.filter((c) => c.action_label !== "AL");
+  const holdings = data.holdings ?? [];
+  const candidates = data.buy_candidates ?? [];
+  const buyRated = candidates.filter((c) => c.action_label === "AL");
+  const other = candidates.filter((c) => c.action_label !== "AL");
 
   return (
     <div>
       {data.summary && (
-        <div className="rounded-lg border border-border bg-accent/40 px-4 py-3 text-sm leading-relaxed mb-4">
-          💡 {data.summary}
+        <div className="mb-5 flex gap-3 rounded-xl border border-primary/25 bg-primary/[0.06] px-4 py-3.5">
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <p className="text-sm leading-relaxed">{data.summary}</p>
         </div>
       )}
 
-      <h3 className="text-base font-semibold mt-4 mb-2">Portföydeki Hisseler</h3>
-      {data.holdings.length ? (
+      <h3 className="mb-2.5 text-base font-semibold">Portföydeki Hisseler</h3>
+      {holdings.length ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {data.holdings.map((h) => (
+          {holdings.map((h) => (
             <AdviceCard key={h.position_id} x={h} />
           ))}
         </div>
@@ -120,10 +136,10 @@ function AdviceBody({ data }: { data: NonNullable<ReturnType<typeof usePortfolio
         <p className="text-sm text-muted-foreground">Portföyde değerlendirilecek pozisyon yok.</p>
       )}
 
-      <h3 className="text-base font-semibold mt-6 mb-2">
+      <h3 className="mb-2.5 mt-7 text-base font-semibold">
         Alım Adayları{" "}
         <span className="text-sm font-normal text-muted-foreground">
-          (izleme listenizden, portföyde olmayanlar)
+          — izleme listenizden, portföyde olmayanlar
         </span>
       </h3>
       {buyRated.length ? (
@@ -137,11 +153,12 @@ function AdviceBody({ data }: { data: NonNullable<ReturnType<typeof usePortfolio
       )}
 
       {other.length > 0 && (
-        <details className="mt-3">
-          <summary className="cursor-pointer text-sm text-muted-foreground py-2">
+        <details className="mt-4 group">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 py-2 text-sm text-muted-foreground hover:text-foreground">
+            <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" />
             Diğer izlenen hisseler ({other.length}) — TUT/SAT eğilimli
           </summary>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-2">
+          <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {other.map((c) => (
               <AdviceCard key={c.instrument_id} x={c} candidate />
             ))}
@@ -149,7 +166,7 @@ function AdviceBody({ data }: { data: NonNullable<ReturnType<typeof usePortfolio
         </details>
       )}
 
-      <p className="text-xs text-muted-foreground mt-4 pt-2 border-t border-border">
+      <p className="mt-5 border-t border-border pt-3 text-2xs leading-relaxed text-muted-foreground">
         {data.generated_note}
       </p>
     </div>

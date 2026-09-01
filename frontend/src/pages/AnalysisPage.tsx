@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BarChart3 } from "lucide-react";
 import { PageHeader, HeroNotice, LoadingBlock } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,26 +44,34 @@ export function AnalysisPage() {
   return (
     <div>
       <PageHeader title="Analiz">
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          <input type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} />
+        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary">
+          <input
+            type="checkbox"
+            className="accent-primary"
+            checked={useLlm}
+            onChange={(e) => setUseLlm(e.target.checked)}
+          />
           AI sentezi dahil et
         </label>
         <Button onClick={handleRun} disabled={run.isPending}>
-          📊 {run.isPending ? "Üretiliyor…" : "Şimdi Analiz Et"}
+          <BarChart3 className="h-4 w-4" />
+          {run.isPending ? "Üretiliyor…" : "Şimdi Analiz Et"}
         </Button>
       </PageHeader>
 
       <HeroNotice>
-        <strong>Yatırım tavsiyesi değildir.</strong> Deterministik bölümler kural tabanlı
-        göstergelerden, "🤖 Yapay Zeka Sentezi" bölümü Claude ile üretilir — ikisi de kesin öngörü
-        değildir.
+        <strong className="font-semibold">Yatırım tavsiyesi değildir.</strong> Deterministik bölümler
+        kural tabanlı göstergelerden, "🤖 Yapay Zeka Sentezi" bölümü Claude ile üretilir — ikisi de
+        kesin öngörü değildir.
       </HeroNotice>
 
-      {status && <p className="text-sm text-muted-foreground mb-1">{status}</p>}
+      {status && <p className="mb-1 text-sm text-muted-foreground">{status}</p>}
       {usage.data && (
-        <p className="text-sm text-muted-foreground mb-4">
-          Bu ay LLM harcaması: ${usage.data.month_spend_usd.toFixed(2)} / $
-          {usage.data.budget_usd.toFixed(2)}
+        <p className="mb-4 text-sm text-muted-foreground">
+          Bu ay LLM harcaması:{" "}
+          <span className="tabular-nums">
+            ${usage.data.month_spend_usd.toFixed(2)} / ${usage.data.budget_usd.toFixed(2)}
+          </span>
           {usage.data.budget_exceeded ? " ⚠️ bütçe aşıldı, AI sentezi devre dışı kalır" : ""}
         </p>
       )}

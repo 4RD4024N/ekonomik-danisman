@@ -1,41 +1,58 @@
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { useChartTheme } from "@/lib/chart-theme";
+import { fmtNum } from "@/lib/utils";
 
-export function PriceChart({ data }: { data: { date: string; close: number }[] }) {
+export function PriceChart({
+  data,
+  height = 280,
+}: {
+  data: { date: string; close: number }[];
+  height?: number;
+}) {
+  const t = useChartTheme();
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <AreaChart data={data} margin={{ top: 5, right: 5, bottom: 5, left: 0 }}>
+    <ResponsiveContainer width="100%" height={height}>
+      <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
         <defs>
-          <linearGradient id="price" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="hsl(217 91% 66%)" stopOpacity={0.35} />
-            <stop offset="100%" stopColor="hsl(217 91% 66%)" stopOpacity={0} />
+          <linearGradient id="priceFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={t.primary} stopOpacity={0.28} />
+            <stop offset="100%" stopColor={t.primary} stopOpacity={0} />
           </linearGradient>
         </defs>
+        <CartesianGrid stroke={t.grid} strokeDasharray="3 3" vertical={false} />
         <XAxis
           dataKey="date"
-          tick={{ fontSize: 11, fill: "hsl(215 12% 60%)" }}
+          tick={{ fontSize: 11, fill: t.axis }}
+          tickFormatter={(v: string) => v.slice(5)}
           minTickGap={40}
           tickLine={false}
+          axisLine={{ stroke: t.grid }}
         />
         <YAxis
-          tick={{ fontSize: 11, fill: "hsl(215 12% 60%)" }}
-          width={55}
+          tick={{ fontSize: 11, fill: t.axis }}
+          width={56}
           domain={["auto", "auto"]}
           tickLine={false}
+          axisLine={false}
+          tickFormatter={(v: number) => fmtNum(v, 0)}
         />
         <Tooltip
           contentStyle={{
-            background: "hsl(222 16% 11%)",
-            border: "1px solid hsl(222 12% 22%)",
-            borderRadius: 8,
+            background: t.tooltipBg,
+            border: `1px solid ${t.tooltipBorder}`,
+            borderRadius: 10,
             fontSize: 12,
+            boxShadow: "0 8px 24px -8px rgba(0,0,0,0.3)",
           }}
+          formatter={(v: number) => [fmtNum(v, 4), "Kapanış"]}
         />
         <Area
           type="monotone"
           dataKey="close"
-          stroke="hsl(217 91% 66%)"
-          strokeWidth={1.5}
-          fill="url(#price)"
+          stroke={t.primary}
+          strokeWidth={2}
+          fill="url(#priceFill)"
+          animationDuration={600}
         />
       </AreaChart>
     </ResponsiveContainer>
