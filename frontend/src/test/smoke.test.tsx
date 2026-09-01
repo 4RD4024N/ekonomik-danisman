@@ -157,10 +157,25 @@ const MOCK: Record<string, unknown> = {
   },
   "/api/analysis/latest": {
     exists: true,
+    id: 5,
     created_at: "2026-09-01T10:00:00",
     type: "manual",
     llm: null,
-    markdown_report: "# Rapor\n\n## Bölüm\n\n- madde\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
+    markdown_report: "# Rapor\n\n## Bölüm\n\nİlk paragraf.\n\n- madde\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
+  },
+  "/api/analysis/history": {
+    items: [
+      { id: 5, created_at: "2026-09-01T10:00:00", type: "manual", has_llm: false, model_used: "", preview: "İlk paragraf." },
+      { id: 4, created_at: "2026-08-31T08:30:00", type: "daily", has_llm: true, model_used: "claude-sonnet-5", preview: "Önceki analiz özeti." },
+    ],
+  },
+  "/api/analysis/5": {
+    exists: true,
+    id: 5,
+    created_at: "2026-09-01T10:00:00",
+    type: "manual",
+    markdown_report: "# Rapor\n\n## Bölüm\n\nİlk paragraf.\n",
+    llm: null,
   },
   "/api/analysis/usage/summary": { month_spend_usd: 1.2, budget_usd: 10, budget_exceeded: false },
   "/api/settings/schedule": { daily_time: "08:30", interval_minutes: 0 },
@@ -243,9 +258,11 @@ describe("sayfa render smoke", () => {
     expect(await screen.findByText("Fiyat Geçmişi")).toBeInTheDocument();
   });
 
-  it("Analiz sayfası raporu markdown olarak gösterir", async () => {
+  it("Analiz sayfası raporu ve geçmiş listesini gösterir", async () => {
     renderApp("/analysis");
     expect(await screen.findByRole("heading", { name: "Rapor", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByText(/Geçmiş \(2\)/)).toBeInTheDocument();
+    expect(await screen.findByText("Önceki analiz özeti.")).toBeInTheDocument();
   });
 
   it("Backtest ve Ayarlar hatasız yüklenir", async () => {

@@ -3,6 +3,8 @@ import { api } from "./api";
 import type {
   Alert,
   AnalysisLatest,
+  AnalysisDetail,
+  AnalysisHistoryItem,
   AnalysisRunResult,
   BacktestResponse,
   EvaluationResponse,
@@ -134,6 +136,19 @@ export const useLatestAnalysis = () =>
     queryFn: () => api.get<AnalysisLatest>("/api/analysis/latest"),
   });
 
+export const useAnalysisHistory = () =>
+  useQuery({
+    queryKey: ["analysis-history"],
+    queryFn: () => api.get<{ items: AnalysisHistoryItem[] }>("/api/analysis/history?limit=50"),
+  });
+
+export const useAnalysisDetail = (id: number | null) =>
+  useQuery({
+    queryKey: ["analysis-detail", id],
+    queryFn: () => api.get<AnalysisDetail>(`/api/analysis/${id}`),
+    enabled: id !== null,
+  });
+
 export const useUsageSummary = () =>
   useQuery({
     queryKey: ["usage-summary"],
@@ -143,11 +158,20 @@ export const useUsageSummary = () =>
 export const useRunAnalysis = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (useLlm: boolean) =>
-      api.post<AnalysisRunResult>(`/api/analysis/run?use_llm=${useLlm}`),
+    mutationFn: ({ useLlm, ingestFirst }: { useLlm: boolean; ingestFirst: boolean }) =>
+      api.post<AnalysisRunResult>(
+        `/api/analysis/run?use_llm=${useLlm}&ingest_first=${ingestFirst}`,
+      ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["analysis-latest"] });
+      qc.invalidateQueries({ queryKey: ["analysis-history"] });
       qc.invalidateQueries({ queryKey: ["usage-summary"] });
+      // Veri çekildiyse panel/piyasa/portföy de tazelensin
+      qc.invalidateQueries({ queryKey: ["market-summary"] });
+      qc.invalidateQueries({ queryKey: ["macro-summary"] });
+      qc.invalidateQueries({ queryKey: ["news"] });
+      qc.invalidateQueries({ queryKey: ["alerts"] });
+      qc.invalidateQueries({ queryKey: ["portfolio"] });
     },
   });
 };

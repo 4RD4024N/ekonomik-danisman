@@ -14,12 +14,15 @@ import structlog
 from fastapi import APIRouter
 from sqlmodel import Session, select
 
+from app.analysis.alert_rules import run_alert_checks
 from app.analysis.event_extraction import run_event_extraction
 from app.analysis.llm_client import monthly_usage_summary
 from app.analysis.llm_synthesis import run_synthesis
 from app.analysis.news_clustering import cluster_recent_news
 from app.analysis.report import build_deterministic_report, build_markdown_report
 from app.db import engine
+from app.ingestion.news_registry import ingest_all_news
+from app.ingestion.registry import ingest_all_macro, ingest_all_prices
 from app.models import Analysis
 
 log = structlog.get_logger()
@@ -27,16 +30,33 @@ router = APIRouter(prefix="/api/analysis")
 
 
 @router.post("/run")
-def run_analysis(use_llm: bool = True, type: str = "manual"):
-    """Mevcut veritabanı durumundan bir rapor üretir ve kaydeder.
-    Not: piyasa/makro/haber verisi güncel değilse önce /api/ingest/run çağrılmalı —
-    bu endpoint yeni veri çekmez, yalnızca zaten çekilmiş veriyi analiz eder.
+def run_analysis(use_llm: bool = True, type: str = "manual", ingest_first: bool = True):
+    """Bir rapor üretir ve kaydeder.
 
-    use_llm=True (varsayılan) ise: önce yeni haberleri sınıflandırır (Haiku),
-    kümeler, sonra deterministik rapor + LLM sentezi (Sonnet) üretir.
-    use_llm=False ise: yalnızca deterministik rapor üretir (hızlı, ücretsiz)."""
+    ingest_first=True (varsayılan): önce tüm aktif enstrümanların fiyatlarını, çekirdek
+    makro serileri ve haberleri günceller — "Veri Çek" butonuna basmayı unutup eski
+    veriyle analiz üretme sorununu ortadan kaldırır. Bir kaynak başarısız olsa bile
+    analiz mevcut veriyle devam eder (dayanıklılık). ingest_first=False ise yalnızca
+    zaten çekilmiş veriyi analiz eder (hızlı).
+
+    use_llm=True (varsayılan): yeni haberleri sınıflandırır (Haiku), kümeler, sonra
+    deterministik rapor + LLM sentezi (Sonnet). use_llm=False: yalnızca deterministik."""
     with Session(engine) as session:
         llm_meta = {"used": False, "reason": ""}
+        ingest_meta: dict | None = None
+
+        if ingest_first:
+            price_results = ingest_all_prices(session)
+            macro_results = ingest_all_macro(session)
+            news_results = ingest_all_news(session)
+            run_alert_checks(session)
+            ingest_meta = {
+                "prices_ok": sum(1 for r in price_results.values() if r.ok),
+                "prices_total": len(price_results),
+                "macro_ok": sum(1 for r in macro_results.values() if r.ok),
+                "news_ok": sum(1 for r in news_results.values() if r.ok),
+            }
+            log.info("analysis.ingest_before_run", **ingest_meta)
 
         if use_llm:
             extraction_result = run_event_extraction(session)
@@ -73,6 +93,7 @@ def run_analysis(use_llm: bool = True, type: str = "manual"):
             "deterministic": det,
             "llm": llm_report.model_dump() if llm_report else None,
             "llm_meta": llm_meta,
+            "ingest_meta": ingest_meta,
         }
 
 
@@ -94,17 +115,47 @@ def latest_analysis():
 
 
 @router.get("/history")
-def analysis_history(limit: int = 20):
+def analysis_history(limit: int = 50):
+    """Üretilmiş tüm analizler, tarihe göre yeniden eskiye. Her kayıt için kısa bir
+    önizleme (markdown'daki ilk başlık/paragraf) döner."""
     with Session(engine) as session:
         records = session.exec(
-            select(Analysis).order_by(Analysis.created_at.desc()).limit(min(limit, 100))
+            select(Analysis).order_by(Analysis.created_at.desc()).limit(min(limit, 200))
         ).all()
         return {
             "items": [
-                {"id": r.id, "created_at": r.created_at.isoformat(), "type": r.type, "has_llm": bool(r.llm_json)}
+                {
+                    "id": r.id,
+                    "created_at": r.created_at.isoformat(),
+                    "type": r.type,
+                    "has_llm": bool(r.llm_json),
+                    "model_used": r.model_used,
+                    "preview": _preview(r.markdown_report),
+                }
                 for r in records
             ]
         }
+
+
+def _preview(markdown: str, max_len: int = 160) -> str:
+    """Markdown raporundan kısa bir önizleme — başlık, tablo, disclaimer ve madde
+    işaretlerini atlayıp ilk düz metin paragrafını alır. Yoksa ilk madde metnine düşer."""
+    fallback = ""
+    for line in markdown.splitlines():
+        s = line.strip()
+        if not s or s.startswith(("#", "|", "---", "⚠️")):
+            continue
+        # Tamamen italik/vurgu içindeki satırlar (ör. "_not_") atlanır ama
+        # "_Vurgu._ ardından düz metin" gibi satırlarda vurgu temizlenip devam edilir.
+        if s.startswith("_") and s.endswith("_") and s.count("_") == 2:
+            continue
+        s = s.replace("**", "").replace("_", "")
+        if s.startswith(("- ", "* ", "✅", "⚠", "•")):
+            if not fallback:
+                fallback = s.lstrip("-*•✅⚠️ ").strip()
+            continue
+        return s[:max_len] + ("…" if len(s) > max_len else "")
+    return fallback[:max_len] + ("…" if len(fallback) > max_len else "")
 
 
 @router.get("/usage/summary")

@@ -235,6 +235,7 @@ export interface SearchResult {
 // --- Analysis ---
 export interface AnalysisLatest {
   exists: boolean;
+  id?: number;
   created_at?: string;
   type?: string;
   llm?: unknown | null;
@@ -247,6 +248,30 @@ export interface AnalysisRunResult {
   llm: unknown | null;
   llm_meta: { used: boolean; reason: string };
   markdown_report: string;
+  ingest_meta: {
+    prices_ok: number;
+    prices_total: number;
+    macro_ok: number;
+    news_ok: number;
+  } | null;
+}
+
+export interface AnalysisHistoryItem {
+  id: number;
+  created_at: string;
+  type: string;
+  has_llm: boolean;
+  model_used: string;
+  preview: string;
+}
+
+export interface AnalysisDetail {
+  exists: boolean;
+  id?: number;
+  created_at?: string;
+  type?: string;
+  markdown_report?: string;
+  llm?: unknown | null;
 }
 
 export interface UsageSummary {
