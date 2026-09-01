@@ -15,12 +15,14 @@ from __future__ import annotations
 from dataclasses import asdict
 from datetime import datetime
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.analysis.correlations import compute_correlation_alerts
 from app.analysis.indicators import TechnicalSignals, compute_all_signals
 from app.analysis.macro_regime import compute_macro_regime
 from app.analysis.prompts import SynthesisReport
+from app.analysis.stock_stance import compute_stance
+from app.models import Instrument
 
 DISCLAIMER_SHORT = (
     "⚠️ Bu rapor yatırım tavsiyesi değildir; yalnızca bilgilendirme amaçlıdır. "
@@ -42,7 +44,55 @@ def build_deterministic_report(session: Session) -> dict:
         "technical_signals": [asdict(s) for s in signals],
         "macro_regime": _regime_to_dict(regime),
         "correlation_alerts": [asdict(a) for a in alerts],
+        "instrument_stances": _build_instrument_stances(session, signals),
     }
+
+
+# outlook -> tek cümlelik sade yönlendirme (rapor "her hisse için ne yapmalı" bölümü).
+# DISCLAIMER.md § 1.1 kapsamında, kural tabanlı rozetle tutarlı kısa bir ifade.
+_STANCE_ACTION_TEXT = {
+    "guclu_yukari": "Teknik ve makro tablo birlikte güçlü yukarı yönde — tutmak/kademeli eklemek için elverişli.",
+    "yukari": "Yukarı yönlü eğilim sürüyor — tutmak makul, yeni alımda geri çekilme beklenebilir.",
+    "notr": "Sinyaller karışık — acele hamle gerektirmiyor, tut ve net yön belirene kadar izle.",
+    "asagi": "Aşağı yönlü baskı var — yeni alım için erken; pozisyon ağırlığını ve zarar-kes seviyesini gözden geçir.",
+    "guclu_asagi": "Teknik ve makro tablo birlikte zayıf — ağırlığı azaltmak veya zarar-kes disiplinini sıkılaştırmak öne çıkıyor.",
+    "yetersiz_veri": "Yeterli fiyat geçmişi yok — birkaç haftalık veri birikmesi gerekiyor.",
+}
+
+
+def _build_instrument_stances(session: Session, signals: list[TechnicalSignals]) -> list[dict]:
+    """Her aktif enstrüman için AL/TUT/SAT rozeti + sade "ne yapmalı" cümlesi.
+    stock_stance motoru yalnızca hisse/endeks için anlamlı — diğer sınıflar atlanır."""
+    by_symbol = {s.symbol: s for s in signals}
+    instruments = session.exec(select(Instrument).where(Instrument.active == True)).all()  # noqa: E712
+    out: list[dict] = []
+    for inst in instruments:
+        if inst.asset_class not in ("bist", "global_equity"):
+            continue
+        sig = by_symbol.get(inst.symbol)
+        if sig is None:
+            continue
+        try:
+            stance = compute_stance(session, sig, inst.symbol, inst.name, inst.asset_class)
+        except Exception:  # noqa: BLE001
+            continue
+        out.append(
+            {
+                "symbol": inst.symbol,
+                "name": inst.name,
+                "action_label": stance.action_label,
+                "action_strength": stance.action_strength,
+                "outlook": stance.outlook,
+                "outlook_label": stance.outlook_label,
+                "headline": _STANCE_ACTION_TEXT.get(stance.outlook, stance.outlook_label),
+                "reasons": stance.reasons[:3],
+                "counter_points": stance.counter_points[:2],
+            }
+        )
+    # AL > TUT > SAT sıralaması; güçlü olanlar öne
+    order = {"AL": 0, "TUT": 1, "SAT": 2}
+    out.sort(key=lambda x: (order.get(x["action_label"], 3), x["action_strength"] != "guclu"))
+    return out
 
 
 def _regime_to_dict(regime) -> dict:
@@ -112,7 +162,26 @@ def build_markdown_report(det: dict, llm: SynthesisReport | None = None) -> str:
     lines.append(f"# Piyasa Durumu — {det['generated_at'][:16].replace('T', ' ')} (UTC)")
     lines.append("")
 
-    lines.append("## Teknik Sinyaller")
+    stances = det.get("instrument_stances", [])
+    if stances:
+        lines.append("## Hisse Bazında Değerlendirme — Ne Yapmalı?")
+        lines.append("")
+        lines.append(
+            "_Aşağıdaki AL/TUT/SAT etiketleri kural tabanlı (RSI + trend + MACD + güncel faiz/risk "
+            "iştahı) deterministik bir özettir; kişiye özel yatırım tavsiyesi değildir (bkz. Sorumluluk Reddi)._"
+        )
+        lines.append("")
+        for st in stances:
+            strong = " (güçlü)" if st["action_strength"] == "guclu" else ""
+            lines.append(f"### {st['action_label']}{strong} — {st['name']} ({st['symbol']})")
+            lines.append(f"_{st['outlook_label']}._ {st['headline']}")
+            for r in st["reasons"]:
+                lines.append(f"  - ✅ {r}")
+            for c in st["counter_points"]:
+                lines.append(f"  - ⚠️ {c}")
+            lines.append("")
+
+    lines.append("## Teknik Sinyaller (Ayrıntılı)")
     lines.append("")
     lines.append("| Enstrüman | Son Kapanış | 1G Değişim | Trend | RSI(14) | MACD | ATR% |")
     lines.append("|---|---|---|---|---|---|---|")

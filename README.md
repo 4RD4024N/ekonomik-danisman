@@ -16,17 +16,27 @@ Detaylı mimari, veri kaynağı kararları, analiz motoru tasarımı ve yol hari
 
 Faz 0 — proje iskeleti. Bkz. `PLAN.md` § 9 (Yol Haritası).
 
+## Mimari
+
+- **Backend:** FastAPI — yalnızca JSON API (`/api/*`) + disclaimer akışı. `app/`
+- **Frontend:** Vite + React + TypeScript SPA, shadcn/ui + Tailwind. `frontend/`
+  Build çıktısı `app/static_frontend/`'e yazılır; backend onu tek origin'den servis eder,
+  `/api` dışı tüm yollar client-side routing'e düşer.
+
 ## Kurulum
 
 ```bash
+# 1) Python
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# macOS/Linux:
-source .venv/bin/activate
-
+.venv\Scripts\activate            # Windows  (macOS/Linux: source .venv/bin/activate)
 pip install -e ".[dev]"
-cp .env.example .env   # sonra .env içine kendi API anahtarlarınızı girin (hepsi opsiyonel)
+cp .env.example .env              # .env içine API anahtarlarınızı girin (hepsi opsiyonel)
+
+# 2) Frontend (Node 20+ gerekir)
+cd frontend
+npm install
+npm run build                     # -> app/static_frontend/
+cd ..
 ```
 
 ## Çalıştırma
@@ -35,8 +45,23 @@ cp .env.example .env   # sonra .env içine kendi API anahtarlarınızı girin (h
 python -m app
 ```
 
-Tarayıcı otomatik açılır: `http://127.0.0.1:8000`. İlk açılışta yasal uyarı ekranı
-gösterilir ve kabul edilmeden panele geçilemez.
+`http://127.0.0.1:8000` açılır. İlk açılışta yasal uyarı ekranı gösterilir ve kabul
+edilmeden panele geçilemez.
+
+### Geliştirme (canlı yeniden yükleme)
+
+İki terminal:
+
+```bash
+# Terminal 1 — API
+python -m app
+
+# Terminal 2 — Vite dev sunucusu (http://localhost:5173, /api -> :8000 proxy)
+cd frontend && npm run dev
+```
+
+Arayüzde değişiklik yaptıktan sonra `npm run build` çalıştırmadan `python -m app`
+tek başına eski (veya hiç) derlemeyi gösterir — bu durumda açıklayıcı bir uyarı verilir.
 
 ## Test
 

@@ -222,6 +222,60 @@ def test_sell_full_quantity_removes_position_from_list_but_keeps_history():
         assert len(history_res.json()["items"]) == 2  # ilk BUY + SELL
 
 
+def test_fractional_shares_supported():
+    """Küsüratlı miktar (ör. 0.35 lot) hem pozisyon açarken hem işlem eklerken kabul edilir."""
+    instrument_id = _seed_priced_instrument("TESTFRAC.IS", "Test Frac", 200.0)
+    with TestClient(app) as client:
+        open_res = client.post(
+            "/api/portfolio",
+            json={"instrument_id": instrument_id, "asset_class": "bist", "quantity": 0.35, "price": 150.0},
+        )
+        assert open_res.status_code == 200
+        pos_id = open_res.json()["id"]
+        assert open_res.json()["quantity"] == pytest.approx(0.35)
+        assert open_res.json()["cost_basis"] == pytest.approx(52.5)
+
+        tx_res = client.post(
+            f"/api/portfolio/{pos_id}/transaction",
+            json={"type": "buy", "quantity": 0.15, "price": 160.0},
+        )
+        assert tx_res.status_code == 200
+        assert tx_res.json()["quantity"] == pytest.approx(0.5)
+
+
+def test_portfolio_advice_endpoint():
+    """Aksiyon planı: portföydeki her pozisyon için rozet + headline, ve alım adayları."""
+    held_id = _seed_priced_instrument("ADVHELD.IS", "Advice Held", 100.0)
+    with Session(db.engine) as session:
+        # sinyal motorunun bir şey üretebilmesi için birkaç fiyat noktası ekle
+        for d in range(2, 40):
+            session.add(Price(instrument_id=held_id, date=datetime(2026, 1, d if d <= 31 else 31), close=100.0 + d))
+        # izleme listesinde olup portföyde olmayan bir hisse (alım adayı)
+        cand = Instrument(symbol="ADVCAND.IS", name="Advice Cand", asset_class=AssetClass.BIST, currency="TRY")
+        session.add(cand)
+        session.commit()
+        session.refresh(cand)
+        for d in range(2, 40):
+            session.add(Price(instrument_id=cand.id, date=datetime(2026, 1, d if d <= 31 else 31), close=50.0 + d))
+        session.commit()
+
+    with TestClient(app) as client:
+        client.post(
+            "/api/portfolio",
+            json={"instrument_id": held_id, "asset_class": "bist", "quantity": 3, "price": 90.0},
+        )
+        res = client.get("/api/portfolio/advice")
+        assert res.status_code == 200
+        body = res.json()
+        assert "summary" in body and "generated_note" in body
+        assert any(h["symbol"] == "ADVHELD.IS" for h in body["holdings"])
+        held = next(h for h in body["holdings"] if h["symbol"] == "ADVHELD.IS")
+        assert held["action_label"] in ("AL", "TUT", "SAT")
+        assert held["headline"]
+        # aday listesi portföydeki hisseyi içermez
+        assert all(c["symbol"] != "ADVHELD.IS" for c in body["buy_candidates"])
+
+
 def test_transaction_history_ordered_desc():
     instrument_id = _seed_priced_instrument("TESTHIST.IS", "Test Hist", 100.0)
     with TestClient(app) as client:

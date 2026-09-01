@@ -1,7 +1,13 @@
 """FastAPI uygulaması — giriş noktası.
 
-Faz 0: iskelet — DB init, disclaimer akışı, boş dashboard sayfası.
-Sonraki fazlarda app/api/routes_*.py router'ları burada mount edilecek.
+Sunucu artık yalnızca bir JSON API'dir; kullanıcı arayüzü ayrı bir Vite + React
+(TypeScript) SPA'sıdır (`frontend/`). Build çıktısı `app/static_frontend/`'e yazılır
+ve buradan servis edilir; `/api/*` dışındaki tüm yollar SPA'nın `index.html`'ine
+düşer (client-side routing). Disclaimer akışı da API üzerinden yürür
+(`/health` → `disclaimer_accepted`, `/disclaimer/accept`, `/disclaimer/full`).
+
+Geliştirme: `cd frontend && npm run dev` (Vite :5173, /api → :8000 proxy).
+Üretim/tek komut: `cd frontend && npm run build`, ardından `python -m app`.
 """
 
 from __future__ import annotations
@@ -9,10 +15,9 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 
 from app.api.routes_alerts import router as alerts_router
@@ -32,6 +37,8 @@ from app.seed import seed_default_instruments
 log = structlog.get_logger()
 settings = get_settings()
 
+FRONTEND_DIST = BASE_DIR / "app" / "static_frontend"
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -43,6 +50,11 @@ async def lifespan(app: FastAPI):
 
     if settings.app_env != "test":
         start_scheduler()
+        if not (FRONTEND_DIST / "index.html").exists():
+            log.warning(
+                "frontend.not_built",
+                hint="Arayüz için: cd frontend && npm install && npm run build",
+            )
 
     log.info("app.started", host=settings.app_host, port=settings.app_port)
     yield
@@ -52,8 +64,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Ekonomik Danışman", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=str(BASE_DIR / "app" / "static")), name="static")
-templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 app.include_router(dashboard_router)
 app.include_router(settings_router)
 app.include_router(analysis_router)
@@ -63,7 +73,7 @@ app.include_router(backtest_router)
 app.include_router(alerts_router)
 app.include_router(funds_router)
 
-DISCLAIMER_VERSION = "2"  # v2: AL/TUT/SAT rozeti eklendi (DISCLAIMER.md § 1.1) — kullanıcı yeniden onay verir
+DISCLAIMER_VERSION = "2"  # v2: AL/TUT/SAT rozeti eklendi (DISCLAIMER.md § 1.1)
 
 
 def _disclaimer_accepted() -> bool:
@@ -74,22 +84,9 @@ def _disclaimer_accepted() -> bool:
         return ack is not None
 
 
-@app.get("/")
-def index(request: Request):
-    if not _disclaimer_accepted():
-        return RedirectResponse(url="/disclaimer")
-    return templates.TemplateResponse(
-        request=request, name="dashboard.html", context={"settings": settings}
-    )
-
-
-@app.get("/disclaimer")
-def disclaimer_page(request: Request):
-    return templates.TemplateResponse(
-        request=request,
-        name="disclaimer.html",
-        context={"version": DISCLAIMER_VERSION},
-    )
+@app.get("/health")
+def health():
+    return {"status": "ok", "disclaimer_accepted": _disclaimer_accepted()}
 
 
 @app.get("/disclaimer/full")
@@ -103,49 +100,28 @@ def disclaimer_accept():
     with Session(engine) as session:
         session.add(DisclaimerAck(version=DISCLAIMER_VERSION))
         session.commit()
-    return RedirectResponse(url="/", status_code=303)
+    return {"accepted": True, "version": DISCLAIMER_VERSION}
 
 
-@app.get("/stocks")
-def stocks_page(request: Request):
-    return templates.TemplateResponse(request=request, name="stocks.html", context={})
+# --- SPA statik servis ---
+# /assets ve diğer build çıktıları; ardından her (API olmayan) yol index.html'e düşer.
+if (FRONTEND_DIST / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
 
-@app.get("/stocks/{symbol}")
-def stock_detail_page(request: Request, symbol: str):
-    return templates.TemplateResponse(request=request, name="stock_detail.html", context={"symbol": symbol.upper()})
-
-
-@app.get("/funds")
-def funds_page(request: Request):
-    return templates.TemplateResponse(request=request, name="funds.html", context={})
-
-
-@app.get("/funds/{symbol}")
-def fund_detail_page(request: Request, symbol: str):
-    return templates.TemplateResponse(request=request, name="fund_detail.html", context={"symbol": symbol.upper()})
-
-
-@app.get("/portfolio")
-def portfolio_page(request: Request):
-    return templates.TemplateResponse(request=request, name="portfolio.html", context={})
-
-
-@app.get("/analysis")
-def analysis_page(request: Request):
-    return templates.TemplateResponse(request=request, name="analysis.html", context={})
-
-
-@app.get("/backtest")
-def backtest_page(request: Request):
-    return templates.TemplateResponse(request=request, name="backtest.html", context={})
-
-
-@app.get("/settings")
-def settings_page(request: Request):
-    return templates.TemplateResponse(request=request, name="settings.html", context={})
-
-
-@app.get("/health")
-def health():
-    return {"status": "ok", "disclaimer_accepted": _disclaimer_accepted()}
+@app.get("/{full_path:path}")
+def spa_fallback(full_path: str):
+    """API dışındaki tüm GET yolları React SPA'ya devredilir (client-side routing).
+    Build edilmemişse açıklayıcı bir mesaj döner."""
+    # Bilinmeyen /api, /docs, /openapi.json vb. yollar SPA'ya düşmesin — 404 dönsün.
+    if full_path.startswith(("api/", "docs", "redoc", "openapi.json")):
+        raise HTTPException(404, "Not Found")
+    index = FRONTEND_DIST / "index.html"
+    if not index.exists():
+        return PlainTextResponse(
+            "Arayüz henüz derlenmedi. Şunu çalıştırın:\n\n"
+            "  cd frontend\n  npm install\n  npm run build\n\n"
+            "Geliştirme için: cd frontend && npm run dev (http://localhost:5173)",
+            status_code=503,
+        )
+    return FileResponse(index)

@@ -26,10 +26,8 @@ dependencies = [
   "ta>=0.11.0",
   "borsapy>=0.11.0",  # BIST hisse arama, EVDS3 makro veri, KAP bildirimleri — bkz. PLAN.md §3.1.1, §5.1.1
   "pytefas>=0.4.1",  # TEFAS fon fiyat verisi (para piyasası/borçlanma/döviz fonları) — bkz. PLAN.md §5.2.1
-  "jinja2>=3.1",
   "structlog>=24.4",
   "anthropic>=1.0",  # output_config.format (structured outputs) 1.x SDK gerektirir
-  "python-multipart>=0.0.12",
   "tenacity>=9.0",
 ]
 
