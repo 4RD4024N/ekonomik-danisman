@@ -248,77 +248,31 @@ export const useUpdateSchedule = () => {
   });
 };
 
-// --- Ingest (SSE) ---
+// --- Ingest ---
+// Düz POST /api/ingest/run: fiyat + makro + haber + uyarıyı sırayla çeker (~30-60 sn),
+// bitince tek yanıt döner. Eskiden SSE (/api/ingest/stream) ile aşama aşama akıtılıyordu
+// ama EventSource + Vite proxy, akış birkaç saniyeyi geçince kopuyor, mutation
+// reddediliyor ("akış kesildi") ve genelde ilk aşamadan (fiyatlar) sonra kesilince
+// haberler hiç yüklenmiyordu. Basit POST daha yavaş görünür ama güvenilir.
 export interface IngestSummary {
   price_rows_written: number;
   price_sources_ok: number;
   price_sources_total: number;
   macro_rows_written: number;
+  macro_sources_ok: number;
+  macro_sources_total: number;
+  news_rows_written: number;
   news_sources_ok: number;
+  news_sources_total: number;
   alerts_created: number;
 }
-
-type StageResult = Record<string, { ok: boolean; fetched: number; written: number }>;
 
 export const useIngest = () => {
   const qc = useQueryClient();
   return useMutation<IngestSummary>({
-    mutationFn: () =>
-      new Promise<IngestSummary>((resolve, reject) => {
-        const es = new EventSource("/api/ingest/stream");
-        const sum: IngestSummary = {
-          price_rows_written: 0,
-          price_sources_ok: 0,
-          price_sources_total: 0,
-          macro_rows_written: 0,
-          news_sources_ok: 0,
-          alerts_created: 0,
-        };
-        const tally = (r: StageResult) => {
-          const vals = Object.values(r);
-          return {
-            written: vals.reduce((a, v) => a + (v.written ?? 0), 0),
-            ok: vals.filter((v) => v.ok).length,
-            total: vals.length,
-          };
-        };
-        es.onmessage = (e) => {
-          try {
-            const data = JSON.parse(e.data);
-            if (data.stage === "prices") {
-              const t = tally(data.result as StageResult);
-              sum.price_rows_written = t.written;
-              sum.price_sources_ok = t.ok;
-              sum.price_sources_total = t.total;
-              qc.invalidateQueries({ queryKey: ["market-summary"] });
-            }
-            if (data.stage === "macro") {
-              sum.macro_rows_written = tally(data.result as StageResult).written;
-              qc.invalidateQueries({ queryKey: ["macro-summary"] });
-            }
-            if (data.stage === "news") {
-              sum.news_sources_ok = tally(data.result as StageResult).ok;
-              qc.invalidateQueries({ queryKey: ["news"] });
-            }
-            if (data.stage === "alerts") {
-              sum.alerts_created = data.created ?? 0;
-              qc.invalidateQueries({ queryKey: ["alerts"] });
-            }
-            if (data.stage) qc.invalidateQueries({ queryKey: ["data-status"] });
-            if (data.stage === "done") {
-              es.close();
-              resolve(sum);
-            }
-          } catch {
-            /* yut */
-          }
-        };
-        es.onerror = () => {
-          es.close();
-          reject(new Error("Veri çekme akışı kesildi"));
-        };
-      }),
+    mutationFn: () => api.post<IngestSummary>("/api/ingest/run"),
     onSuccess: () => {
+      // Tüm veri bölümlerini tazele — panel, piyasa, makro, haber, uyarı, tazelik çubuğu.
       qc.invalidateQueries();
     },
   });

@@ -102,18 +102,27 @@ export function DashboardPage() {
         </div>
       )}
 
+      {ingest.isPending && (
+        <p className="mb-3 text-sm text-muted-foreground animate-fade-in">
+          Fiyat, makro ve 16 haber kaynağı sırayla çekiliyor — 30-60 saniye sürebilir…
+        </p>
+      )}
       {ingest.isError && (
-        <p className="mb-3 text-sm text-neg">{(ingest.error as Error).message}</p>
+        <p className="mb-3 text-sm text-neg">
+          Veri çekilemedi: {(ingest.error as Error).message}
+        </p>
       )}
       {ingest.isSuccess && ingest.data && (
         <p className="mb-3 text-sm text-pos animate-fade-in">
           ✓ Güncellendi: {ingest.data.price_rows_written} fiyat satırı (
           {ingest.data.price_sources_ok}/{ingest.data.price_sources_total} kaynak),{" "}
           {ingest.data.macro_rows_written} makro,{" "}
-          {ingest.data.news_sources_ok} haber kaynağı
+          {ingest.data.news_rows_written} haber (
+          {ingest.data.news_sources_ok}/{ingest.data.news_sources_total} kaynak)
           {ingest.data.alerts_created > 0 ? `, ${ingest.data.alerts_created} yeni uyarı` : ""}.
           {ingest.data.price_rows_written === 0 &&
             ingest.data.macro_rows_written === 0 &&
+            ingest.data.news_rows_written === 0 &&
             " Yeni veri yok — piyasalar kapalı veya veri zaten güncel."}
         </p>
       )}
@@ -121,21 +130,6 @@ export function DashboardPage() {
         <p className="mb-3 text-2xs text-muted-foreground">
           Görüntülenen veriler {timeAgo(oldestRelevant.ran_at)} çekildi — güncellemek için "Şimdi Veri
           Çek".
-        </p>
-      )}
-      {ingest.isError && (
-        <p className="mb-3 text-sm text-neg">{(ingest.error as Error).message}</p>
-      )}
-      {ingest.isSuccess && ingest.data && (
-        <p className="mb-3 text-sm text-pos animate-fade-in">
-          ✓ Güncellendi: {ingest.data.price_rows_written} fiyat satırı (
-          {ingest.data.price_sources_ok}/{ingest.data.price_sources_total} kaynak),{" "}
-          {ingest.data.macro_rows_written} makro,{" "}
-          {ingest.data.news_sources_ok} haber kaynağı
-          {ingest.data.alerts_created > 0 ? `, ${ingest.data.alerts_created} yeni uyarı` : ""}.
-          {ingest.data.price_rows_written === 0 &&
-            ingest.data.macro_rows_written === 0 &&
-            " Yeni veri yok — piyasalar kapalı veya veri zaten güncel."}
         </p>
       )}
 

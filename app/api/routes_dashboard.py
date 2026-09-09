@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import json
-
 import structlog
 from fastapi import APIRouter
-from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select
 
 from app.analysis.alert_rules import run_alert_checks
@@ -48,13 +45,18 @@ def _log_category(session: Session, category: str, results) -> None:
 
 @router.post("/api/ingest/run")
 def run_ingest():
-    """Manuel 'Şimdi Analiz Et' öncesi/panelinden tetiklenen veri çekme.
-    Tüm aktif enstrümanların fiyatlarını ve çekirdek makro serileri günceller.
-    Bir kaynak başarısız olsa bile diğerleri işlenir; sonuç özeti döner.
+    """Panelden "Şimdi Veri Çek" ile tetiklenen tam veri çekme: fiyat -> makro ->
+    haber -> uyarı, sırayla, tek Session içinde. Bir kaynak başarısız olsa bile
+    diğerleri işlenir (dayanıklılık — PLAN.md § 5.4).
 
-    Not: F5'siz canlı güncelleme isteyen dashboard.html artık bunun yerine
-    /api/ingest/stream (SSE) kullanıyor; bu endpoint geriye uyumluluk için
-    korunuyor (bkz. PLAN.md § 5.3.2)."""
+    ~30-60 sn sürer (16 RSS feed + fiyat + makro kaynakları sırayla çekilir).
+    İstemci bu boyunca spinner gösterir; yanıt dönünce tüm bölümler tek seferde
+    tazelenir. (Eskiden SSE ile aşama aşama akıtılıyordu; EventSource + proxy
+    kırılganlığı yüzünden akış ilk aşamadan sonra kopup haberler hiç gelmiyordu —
+    bkz. commit mesajı.)
+
+    Yanıt düz sayaç alanları döner ki panel "✓ Güncellendi: N fiyat, M haber…"
+    mesajını doğrudan gösterebilsin."""
     with Session(engine) as session:
         price_results = ingest_all_prices(session)
         _log_category(session, "prices", price_results)
@@ -65,64 +67,30 @@ def run_ingest():
         alert_results = run_alert_checks(session)
         record_ingest(session, "alerts", rows_written=sum(alert_results.values()))
 
-    return {
-        "prices": _serialize_results(price_results),
-        "macro": _serialize_results(macro_results),
-        "news": _serialize_results(news_results),
-        "alerts_created": sum(alert_results.values()),
-    }
+        def _ok(results):
+            return sum(1 for v in results.values() if v.ok)
 
+        def _written(results):
+            return sum(v.rows_written for v in results.values())
 
-def _sse_event(stage: str, payload: dict) -> str:
-    return f"data: {json.dumps({'stage': stage, **payload}, ensure_ascii=False)}\n\n"
-
-
-@router.get("/api/ingest/stream")
-def ingest_stream():
-    """SSE (Server-Sent Events) ile canlı veri çekme — kullanıcı talebi: "veri çek
-    butonuna tıklanınca f5 e basmasam bile veri çekildikçe ilgili yerler dolmalı"
-    (PLAN.md § 5.3.2). /api/ingest/run ile aynı işi yapar (fiyat -> makro -> haber
-    -> uyarı, sırayla, tek Session içinde) ama her aşama bitince ayrı bir SSE
-    event'i yollar — böylece dashboard.html F5 gerekmeden her bölümü aşama aşama
-    güncelleyebilir. EventSource yalnızca GET destekler, bu yüzden POST değil GET."""
-
-    def gen():
-        with Session(engine) as session:
-            price_results = ingest_all_prices(session)
-            _log_category(session, "prices", price_results)
-            yield _sse_event(
-                "prices",
-                {"result": _serialize_results(price_results), "log": last_ingest(session, "prices")},
-            )
-
-            macro_results = ingest_all_macro(session)
-            _log_category(session, "macro", macro_results)
-            yield _sse_event(
-                "macro",
-                {"result": _serialize_results(macro_results), "log": last_ingest(session, "macro")},
-            )
-
-            news_results = ingest_all_news(session)
-            _log_category(session, "news", news_results)
-            yield _sse_event(
-                "news",
-                {"result": _serialize_results(news_results), "log": last_ingest(session, "news")},
-            )
-
-            alert_results = run_alert_checks(session)
-            record_ingest(session, "alerts", rows_written=sum(alert_results.values()))
-            yield _sse_event(
-                "alerts",
-                {"created": sum(alert_results.values()), "log": last_ingest(session, "alerts")},
-            )
-
-        yield _sse_event("done", {})
-
-    return StreamingResponse(
-        gen(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+        return {
+            "price_rows_written": _written(price_results),
+            "price_sources_ok": _ok(price_results),
+            "price_sources_total": len(price_results),
+            "macro_rows_written": _written(macro_results),
+            "macro_sources_ok": _ok(macro_results),
+            "macro_sources_total": len(macro_results),
+            "news_rows_written": _written(news_results),
+            "news_sources_ok": _ok(news_results),
+            "news_sources_total": len(news_results),
+            "alerts_created": sum(alert_results.values()),
+            # ayrıntılı kaynak-bazlı döküm (hata ayıklama / ileride kullanım için)
+            "detail": {
+                "prices": _serialize_results(price_results),
+                "macro": _serialize_results(macro_results),
+                "news": _serialize_results(news_results),
+            },
+        }
 
 
 SPARKLINE_DAYS = 14

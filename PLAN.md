@@ -603,6 +603,27 @@ görmüyordu.
       uyarı, done), `Content-Type: text/event-stream` doğrulandı, `/api/ingest/run`
       geriye uyumlu çalışmaya devam ettiği doğrulandı.
 
+**Geri alındı (SSE → düz POST):** SPA'ya taşındıktan sonra `EventSource` +
+Vite proxy kombinasyonu kırılgan çıktı — akış birkaç saniyeyi geçince (fiyat
+aşaması ~7 sn) `onerror` tetikleniyor, `useIngest` mutation'ı reddediliyor
+("Veri çekme akışı kesildi"), ve akış ilk aşamadan sonra kesildiği için
+**haberler ve makro hiç yüklenmiyordu** (kullanıcı: "veri çek diyorum haberler
+gelmiyor"). Çözüm:
+- `GET /api/ingest/stream` **kaldırıldı**. `POST /api/ingest/run` tek yol; artık
+  düz sayaç alanları döner (`price_rows_written`, `news_sources_ok`, …) ki panel
+  "✓ Güncellendi" mesajını doğrudan gösterebilsin.
+- `useIngest` artık `api.post("/api/ingest/run")` — ~30-60 sn spinner, bitince
+  `qc.invalidateQueries()` ile tüm bölümler tek seferde tazelenir. Aşama aşama
+  dolma kayboldu ama güvenilirlik kazanıldı (panelde "…30-60 saniye sürebilir"
+  uyarısı var).
+- `test_ingest_stream.py` → `test_ingest_run.py`: düz sayaç alanları, kısmi
+  başarı (bazı kaynaklar `ok=False`), ve her kategori için `IngestLog` satırı
+  yazıldığının doğrulanması.
+- Ayrıca: zamanlanmış işler (`run_ingest_job`, `run_daily_briefing_job`) veri
+  çekiyordu ama `IngestLog` satırı yazmıyordu — scheduler çalışsa bile panelin
+  "veri durumu" çubuğu eski tarih gösteriyordu. `scheduler._run_ingest` artık her
+  kategori için `record_ingest` çağırıyor.
+
 ### 5.3.3 Kapsamlı Görsel Yenileme (kullanıcı talebi: "arayüzü daha kaliteli ve
 animasyonlu olmalı")
 

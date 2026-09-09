@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 
 from app.analysis.alert_rules import run_alert_checks
 from app.analysis.event_extraction import run_event_extraction
+from app.analysis.ingest_log import record_ingest
 from app.analysis.llm_synthesis import run_synthesis
 from app.analysis.news_clustering import cluster_recent_news
 from app.analysis.report import build_deterministic_report, build_markdown_report
@@ -37,12 +38,31 @@ SETTING_INTERVAL_MINUTES = "schedule.interval_minutes"  # "" veya sayı (0/boş 
 _scheduler: BackgroundScheduler | None = None
 
 
+def _log_category(session: Session, category: str, results) -> None:
+    """Bir ingest sonucu sözlüğünden IngestLog satırı yazar — panelin 'veri durumu'
+    çubuğu ve /api/data-status bunu okur. Manuel 'Şimdi Veri Çek' zaten yazıyordu;
+    zamanlanmış işler yazmıyordu, bu yüzden scheduler çalışsa bile UI 'veri eski'
+    gösteriyordu."""
+    vals = list(results.values())
+    record_ingest(
+        session,
+        category,
+        rows_written=sum(getattr(v, "rows_written", 0) for v in vals),
+        sources_ok=sum(1 for v in vals if v.ok),
+        sources_total=len(vals),
+    )
+
+
 def _run_ingest(session: Session) -> tuple[int, int, int, int, int, int]:
-    """Fiyat, makro ve haber verisini çeker. Hatalar (kaynak bazlı) zaten registry
-    içinde yutulup loglanıyor. (ok, toplam) çiftlerini üç kaynak için döner."""
+    """Fiyat, makro ve haber verisini çeker + her kategori için IngestLog satırı yazar.
+    Hatalar (kaynak bazlı) zaten registry içinde yutulup loglanıyor. (ok, toplam)
+    çiftlerini üç kaynak için döner."""
     price_results = ingest_all_prices(session)
+    _log_category(session, "prices", price_results)
     macro_results = ingest_all_macro(session)
+    _log_category(session, "macro", macro_results)
     news_results = ingest_all_news(session)
+    _log_category(session, "news", news_results)
     price_ok = sum(1 for r in price_results.values() if r.ok)
     macro_ok = sum(1 for r in macro_results.values() if r.ok)
     news_ok = sum(1 for r in news_results.values() if r.ok)
@@ -58,6 +78,7 @@ def run_ingest_job() -> None:
     with Session(engine) as session:
         price_ok, price_total, macro_ok, macro_total, news_ok, news_total = _run_ingest(session)
         alert_results = run_alert_checks(session)
+        record_ingest(session, "alerts", rows_written=sum(alert_results.values()))
     log.info(
         "scheduler.ingest_done",
         prices_ok=f"{price_ok}/{price_total}",
@@ -78,6 +99,7 @@ def run_daily_briefing_job() -> None:
         run_event_extraction(session)
         cluster_recent_news(session)
         alert_results = run_alert_checks(session)
+        record_ingest(session, "alerts", rows_written=sum(alert_results.values()))
 
         det = build_deterministic_report(session)
         llm_report, llm_reason = run_synthesis(session, det)
